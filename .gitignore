@@ -1,0 +1,5 @@
+/target
+*.log
+
+# Any real inbox capture you drop in here stays out of git.
+/fixtures/real/
