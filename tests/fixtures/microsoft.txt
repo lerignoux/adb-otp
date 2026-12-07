@@ -1,0 +1,4 @@
+id: 101
+date: 1712345678901
+address: Microsoft
+body: Microsoft: 418932 is your Microsoft verification code. It expires in 15 minutes. Do not share it.

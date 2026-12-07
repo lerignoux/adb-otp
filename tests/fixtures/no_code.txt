@@ -1,0 +1,4 @@
+id: 104
+date: 1712345682000
+address: N26
+body: Your card ending 4821 was charged 1,299.00 EUR at BREWER SHOP. Balance 2,310.44.

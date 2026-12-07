@@ -1,0 +1,4 @@
+id: 102
+date: 1712345680000
+address: MyOperator
+body: Sign in to Ailic Portal: your one-time password is 907145. Valid 10 minutes.
