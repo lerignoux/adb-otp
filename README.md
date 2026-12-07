@@ -87,3 +87,180 @@ For open source projects, say how it is licensed.
 
 ## Project status
 If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+=======
+# otp-bridge
+
+Copy the six-digit sign-in code from an SMS on your Android phone straight to the
+Windows clipboard, while you are mid-login — so you paste it yourself instead of
+reading digits off a phone and typing them into a browser.
+
+It watches your inbox while armed, prints the code, and puts it on the clipboard.
+**It never types, clicks, submits, or touches the sign-in window.**
+
+```
+$ otp arm
+armed: watching adb.exe device R5CT123ABC since 2026-12-07 09:03:11 — 5 message(s) already in the inbox are ignored, Ctrl+C to stop
+otp from Microsoft -- 418932 code copied            ← 2 s after the SMS lands; Ctrl+V in the browser
+^C
+```
+
+## Should you be running this?
+
+The one-time code is the multi-factor control. This tool keeps the human in
+the loop — it only moves digits from one screen to another, you still decide when they
+are used, and possession stays with your phone (which is what you said the phone is: an
+auth key you carry). It does not weaken the control the way, say, a server-side
+forwarder that always holds the code would.
+
+If your MDM or security policy forbids USB debugging or tooling next to MFA, ask first.
+Run it on your own devices, on your own account, and keep it local: nothing here leaves
+the machine.
+
+## Requirements
+
+| Piece | What you need |
+|---|---|
+| Host | WSL2 distro (Ubuntu) with interop enabled — the tool calls `adb.exe`, `clip.exe`, `powershell.exe` from Linux |
+| Windows | `adb` (platform-tools) already working, phone authorised by USB debugging |
+| Phone | Any Android with the stock SMS app; tested design target: Galaxy S24 / Android 17 |
+| Build | Rust ≥ 1.75 (`rustup`, minimal profile is enough) |
+| Nothing else | Zero crates — the build works offline (see `docs/adr/0002-std-only-rust.md`) |
+
+## Build and install (inside your WSL distro)
+
+```bash
+# toolchain, once
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+source "$HOME/.cargo/env"
+```
+
+`make install` builds a **statically linked** release binary, so it runs on Ubuntu 22.04
+and 24.04 alike. `make demo` prints the log lines against the sample fixtures without
+touching anything.
+
+## First run
+
+```bash
+otp doctor
+```
+
+```
+PASS adb: /mnt/c/platform-tools/adb.exe
+PASS device: R5CT123ABC   device product:SM-S9210 model:SM_S9210 device:SM-S9210 transport_id:1
+PASS sms: provider readable, 1 newest message(s) reachable
+PASS clipboard: ClipExe
+  #1487 Microsoft @ 2026-12-07 09:02:55 — code 418932
+ready: run `otp arm`
+```
+
+That `PASS sms` line is the one that matters: it answers whether your Android lets `adb`
+see the SMS provider at all. If it says `FAIL sms`, see *SMS access denied* below.
+
+## Daily use
+
+```bash
+otp arm                  # start watching (terminal stays open)
+otp arm -v               # same, with timestamps and the messages it ignored
+otp status               # one line: what it sees, no watching
+otp doctor               # full health check when something stopped working
+```
+
+Start `otp arm` a moment before you sign in. When the SMS arrives you get
+`otp from <sender> -- <code> code copied` about two seconds later, the code is already
+on the clipboard, and you `Ctrl+V` into the page and validate. `Ctrl+C` (or `SIGTERM`)
+stops it.
+
+## What it will and will not copy
+
+| Situation | Behaviour |
+|---|---|
+| Message already in the inbox when you armed | **never copied** — it is baseline |
+| Message that arrives after arming, exactly one 6-digit run | copied |
+| Same message seen twice | copied once (`Claimed message`) |
+| Message with two different 6-digit runs | **bail**: nothing copied, `-v` says why |
+| Message with no 6-digit run (card alerts, 2FA apps, links) | ignored (`-v` says so) |
+| Seven digits, five digits, `1,234,567`, a phone number | not a code |
+| Several messages at once | all copied, oldest first, so the newest code ends up on the clipboard |
+| Phone unplugged / unauthorised | `phone lost: …`, session ends, exit 3 |
+
+## Log lines (stdout only)
+
+| Level | Line |
+|---|---|
+| default | `otp from <sender> -- <code> code copied` |
+| `-v` | `sms from <sender> @ <YYYY-MM-DD HH:MM:SS UTC> -- <code> — code copied` |
+| `-v` | skips: `no 6-digit code from <sender> @ <time> (ignored)`, `ambiguous: 2 different 6-digit codes …` |
+| `-vv` | raw `adb` invocations and output, message bodies |
+| dry run | `would copy (dry run)` instead of `code copied` |
+
+No file is ever written: the codes and the whole history live in your terminal
+scrollback and die with it. Do not `tee` the output somewhere permanent by accident.
+
+## Options
+
+| Option | Meaning |
+|---|---|
+| `--interval <sec>` | poll period, default `2` (accept `10s`) |
+| `--limit <n>` | newest messages read per poll, default `5` |
+| `--adb <path>` / `OTP_ADB` | which adb to use; default search order `adb.exe`, then `adb` |
+| `--serial <serial>` | which device, when more than one is attached |
+| `--clipboard <how>` | `auto` (default) \| `clip` \| `powershell` \| `none` |
+| `--fixture <file>` | read messages from a file instead of a phone (see below) |
+| `--once` | single pass, treating the inbox as new — testing and demos |
+| `--dry-run` | log what would be copied, write nothing |
+| `-v`, `-vv` | detail levels |
+
+Exit codes: `0` stopped or finished cleanly · `2` usage/setup · `3` phone or source lost ·
+`4` clipboard write failed.
+
+## Testing without a phone
+
+```bash
+# toolchain, once
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+source "$HOME/.cargo/env"
+```
+
+The CLI tests drive the real decision path through a fixture source and `--dry-run`, so
+`arm` is covered with no device, no adb and no clipboard. Sample fixtures live in
+`tests/fixtures/` (`microsoft`, `portal`, `ambiguous`, `no_code`). To replay your own
+captured inbox:
+
+```bash
+otp arm --fixture /path/to/captured.txt --once --dry-run -v
+```
+
+Fixture records are `id:` / `date:` / `address:` / `body:` blocks separated by `---`.
+Anything you drop in `fixtures/real/` is git-ignored, so real captures never get
+committed.
+
+## Troubleshooting
+
+**`FAIL adb: no adb found`** — interop is off or platform-tools is not on the Windows
+`PATH`. Check from the distro: `adb.exe version`. If only a Windows path works, use
+`--adb /mnt/c/platform-tools/adb.exe` or `export OTP_ADB=...`.
+
+**`FAIL sms: … permission denied` (Android 14+, Samsung)** — the device refused to let
+`adb` query `content://sms`. That is the known weak point of this design. Try: revoke and
+re-grant the USB-debugging authorization, enable *Show SMS content provider* / keep the
+stock Messages app as default, and re-run `doctor`. If your Android simply will not
+allow it, the fallback is an on-phone forwarder app pushing messages to the PC — that is
+a design change, not a flag (see `docs/adr/0001-windows-adb-via-wsl-interop.md`).
+
+**`FAIL clipboard: no clipboard writer available`** — no `clip.exe` reachable. Use
+`--clipboard powershell` (`Set-Clipboard`, ~1 s slower) or re-enable interop.
+
+**`phone lost after 3 failed reads`** — cable, sleep, or the debugging prompt was
+dismissed. `otp doctor` tells you which.
+
+**Two devices** — `otp arm --serial R5CT123ABC`.
+
+**Busy feel** — each poll is one short `adb.exe` call; raise `--interval 5` if that
+bothers your machine.
+
+## Design reading
+
+- `GLOSSARY.md` — the words this tool uses (armed session, baseline, candidate, bail, copy).
+- `docs/adr/0001` — why the phone is reached through the Windows adb, not usbipd or a container.
+- `docs/adr/0002` — why there are no dependencies.
+- `docs/adr/0003` — why it stops at the clipboard.

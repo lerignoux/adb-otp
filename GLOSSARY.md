@@ -1,0 +1,25 @@
+# Glossary
+
+Domain vocabulary for the sign-in code helper. Glossary only — no implementation details.
+
+| Term | Definition |
+|---|---|
+| **Sign-in code** | The short secret (here: six digits) delivered to the phone by SMS to prove possession during a sign-in. It is a credential, never a display value — except that the operator chose to see it, so it is printed to the console (see *Detail level*). |
+| **Sign-in surface** | The window or page that asks for the sign-in code. Always a human-owned, human-focused window; the tool never touches it. |
+| **Armed session** | The period that begins when the operator starts watching and ends when they stop it, or when the phone is lost. Only messages that arrived *during* an armed session belong to it. |
+| **Baseline** | The inbox as it stands at the moment arming begins. A baseline message can never produce a copy, however code-shaped it is. |
+| **Message source** | The supply of newly arrived phone messages that the tool inspects. Swappable: real phone, or recorded samples. |
+| **Candidate** | A token inside a message that is shaped like a sign-in code but has not been accepted yet: a run of exactly six digits. Candidates are never copied; two *different* candidates in one message means no copy at all. |
+| **Bail** | Refusing to act when no single unambiguous candidate exists. Silence + explanation beats a guess. |
+| **Copy** | The tool's only external effect: placing one accepted sign-in code on the shared clipboard for a human to paste. One message = one copy, ever. |
+| **Claimed message** | A message the tool has already produced an accepted code from. It can never produce another copy, even if re-seen. |
+| **Code life** | A sign-in code is kept only for the moment of the copy: nothing is stored to be re-copied later. |
+| **Detail level** | How much the tool says: one line per copy by default (sender, code, "code copied"); timestamps and skipped/ignored messages from `-v`; raw tool output and message bodies from `-vv`. Output is console-only — no files, no archive, and the history ends with the terminal. |
+| **Phone loss** | The link to the phone is gone (unplugged, unauthorized, offline). Fatal: the armed session ends and says why, rather than quietly watching nothing. |
+
+## Deliberately *not* part of the domain
+
+- **Auto-submit / validation** — the tool never clicks, types, or confirms a sign-in. A human pastes and validates. (Revisit only if a sign-in surface is proven stable enough to trust; see `docs/adr/0003-stops-at-the-clipboard.md`.)
+- **Number matching / Authenticator push** — a different sign-in conversation than "type the code"; out of scope.
+- **Non-sign-in codes** (banking, game stores, etc.) — never copied outside an armed session, and ambiguous ones are never copied at all.
+- **Re-copying an old code** — the tool holds no history, so a rejected code means waiting for a fresh message.
