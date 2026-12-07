@@ -1,0 +1,13 @@
+[package]
+name = "otp-bridge"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Copy the sign-in code from an SMS on your Android phone straight to the WSL/Windows clipboard"
+license = "MIT"
+
+[dependencies]
+
+[[bin]]
+name = "otp-bridge"
+path = "src/main.rs"
