@@ -166,11 +166,12 @@ Uninstalling: delete the folder (`make clean` removes `./target` and `./bin` fir
 ```
 
 ```
-PASS adb: /mnt/c/platform-tools/adb.exe
-PASS device: R5CT123ABC   device product:SM-S9210 model:SM_S9210 device:SM-S9210 transport_id:1
+PASS adb: /mnt/c/Users/you/tools/android-sdk/platform-tools/adb.exe
+PASS device: RFCY0000000            device product:e1qzhx model:SM_S9210 device:e1q transport_id:3
 PASS sms: provider readable, 1 newest message(s) reachable
 PASS clipboard: ClipExe
-  #1487 Microsoft @ 2026-12-07 09:02:55 — code 418932
+PASS notify: notify-send (a test notification was just shown)
+  #1844 Microsoft @ 2026-12-08 01:30:21 — 1 candidate(s)
 ready: run `./bin/otp arm`
 ```
 
@@ -220,6 +221,32 @@ stops it.
 No file is ever written: the codes and the whole history live in your terminal
 scrollback and die with it. Do not `tee` the output somewhere permanent by accident.
 
+## Desktop notification
+
+Each copied code also raises a notification titled `otp-bridge` with the text
+**`OTP received: 418932`**, so you do not have to watch the terminal while you sign in.
+
+| `--notify` | Backend | Needs |
+|---|---|---|
+| `auto` *(default)* | `notify-send`, else the PowerShell balloon, else the terminal bell | nothing extra |
+| `notify-send` | WSLg forwards it to a Windows toast | `libnotify-bin` **and** a dbus session in the distro |
+| `powershell` | `NotifyIcon` balloon tip → Windows notification | nothing (ships with Windows) |
+| `bell` | terminal bell | nothing — and the code never leaves the terminal |
+| `none`, `--no-notify` | nothing | - |
+
+* The first notification of a session is shown **and waited for**, so a backend that is
+  installed but cannot reach the desktop is caught rather than silently ignored:
+  `notification: notify-send cannot show one (…); using terminal bell instead`. `doctor`
+  runs the same check with a harmless test notification, and reports
+  `WARN notify: … could not show one` rather than a false `PASS`.
+* Notification failures never affect the copy itself.
+* Helpers are spawned, never blocked on, so a notification cannot delay a code; each lives
+  ~6 s, because a balloon tip disappears when its process exits.
+* **Decide on purpose**: a toast is readable by anyone near your screen and stays in Windows
+  Notification centre until you dismiss it, which is storage outside this tool's "nothing on
+  disk" rule. If that bothers you, `--notify bell` (you hear it, the code stays in the
+  terminal) or `--notify none`.
+
 ## Options
 
 | Option | Meaning |
@@ -229,6 +256,7 @@ scrollback and die with it. Do not `tee` the output somewhere permanent by accid
 | `--adb <path>` / `OTP_ADB` | which adb to use; default search order `adb.exe`, then `adb` |
 | `--serial <serial>` | which device, when more than one is attached |
 | `--clipboard <how>` | `auto` (default) \| `clip` \| `powershell` \| `none` |
+| `--notify <how>` / `--no-notify` | `auto` (default) \| `notify-send` \| `powershell` \| `bell` \| `none` |
 | `--fixture <file>` | read messages from a file instead of a phone (see below) |
 | `--once` | single pass, treating the inbox as new — testing and demos |
 | `--dry-run` | log what would be copied, write nothing |

@@ -8,6 +8,7 @@ use std::time::Duration;
 use crate::clipboard::{self, Backend};
 use crate::extract;
 use crate::log::Log;
+use crate::notify::{self, Notifier};
 use crate::sms::Sms;
 use crate::source::{MessageSource, SourceError};
 use crate::util;
@@ -25,6 +26,7 @@ pub struct ArmOptions<'a> {
     pub once: bool,
     pub dry_run: bool,
     pub clipboard: &'a str,
+    pub notify: &'a str,
 }
 
 pub fn run(src: &dyn MessageSource, opts: &ArmOptions, log: &Log) -> i32 {
@@ -36,6 +38,8 @@ pub fn run(src: &dyn MessageSource, opts: &ArmOptions, log: &Log) -> i32 {
             return EXIT_USAGE_OR_SETUP;
         }
     };
+
+    let mut notifier = Notifier::new(notify::resolve(opts.notify, log));
 
     // First poll sets the baseline. Anything already in the inbox is *not* ours: the
     // operator agreed that only messages arriving after `arm` may be copied (Q22).
@@ -71,7 +75,7 @@ pub fn run(src: &dyn MessageSource, opts: &ArmOptions, log: &Log) -> i32 {
                 continue;
             }
             seen.insert(msg.id);
-            if let Err(code) = handle(msg, backend, opts, log) {
+            if let Err(code) = handle(msg, backend, &mut notifier, opts, log) {
                 return code;
             }
         }
@@ -104,7 +108,13 @@ pub fn run(src: &dyn MessageSource, opts: &ArmOptions, log: &Log) -> i32 {
 }
 
 /// One message in, one decision out. `Err(exit_code)` aborts the session.
-fn handle(msg: &Sms, backend: Backend, opts: &ArmOptions, log: &Log) -> Result<(), i32> {
+fn handle(
+    msg: &Sms,
+    backend: Backend,
+    notifier: &mut Notifier,
+    opts: &ArmOptions,
+    log: &Log,
+) -> Result<(), i32> {
     let sender = if msg.address.trim().is_empty() {
         "(unknown)".to_string()
     } else {
@@ -136,6 +146,9 @@ fn handle(msg: &Sms, backend: Backend, opts: &ArmOptions, log: &Log) -> Result<(
             } else {
                 log.plain(&format!("otp from {sender} -- {code} {verb}"));
             }
+            // Desktop notification once the code is where it should be, so the operator
+            // does not have to watch the terminal while they are mid-sign-in.
+            notifier.notify(&notify::body(code, opts.dry_run), log);
             Ok(())
         }
         n => {

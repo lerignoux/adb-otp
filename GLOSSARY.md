@@ -15,6 +15,7 @@ Domain vocabulary for the sign-in code helper. Glossary only — no implementati
 | **Claimed message** | A message the tool has already produced an accepted code from. It can never produce another copy, even if re-seen. |
 | **Code life** | A sign-in code is kept only for the moment of the copy: nothing is stored to be re-copied later. |
 | **Detail level** | How much the tool says: one line per copy by default (sender, code, "code copied"); timestamps and skipped/ignored messages from `-v`; raw tool output and message bodies from `-vv`. Output is console-only — no files, no archive, and the history ends with the terminal. |
+| **Alert** | The signal that a copy has happened, so the operator can look up: a desktop notification reading `OTP received: <code>` (WSLg toast, Windows balloon, or a terminal bell). An alert never carries the message body, and no alert can replace the copy. |
 | **Phone loss** | The link to the phone is gone (unplugged, unauthorized, offline). Fatal: the armed session ends and says why, rather than quietly watching nothing. |
 
 ## Deliberately *not* part of the domain

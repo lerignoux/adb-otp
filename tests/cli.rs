@@ -138,3 +138,40 @@ fn help_and_version_work_without_adb() {
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("otp-bridge 0.1.0"), "{out}");
 }
+
+#[test]
+fn the_terminal_bell_backend_rings_on_a_code() {
+    let (out, code) = run(&[
+        "arm",
+        "--fixture",
+        "tests/fixtures/microsoft.txt",
+        "--once",
+        "--dry-run",
+        "--notify",
+        "bell",
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains('\u{7}'), "expected a terminal bell in: {out}");
+}
+
+#[test]
+fn notify_none_stays_silent() {
+    let (out, code) = run(&[
+        "arm",
+        "--fixture",
+        "tests/fixtures/microsoft.txt",
+        "--once",
+        "--dry-run",
+        "--no-notify",
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains('\u{7}'), "expected no bell in: {out}");
+    assert!(out.contains("would copy (dry run)"), "{out}");
+}
+
+#[test]
+fn an_unknown_notify_backend_is_a_usage_error() {
+    let (out, code) = run(&["arm", "--notify", "carrier-pigeon"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("--notify wants"), "{out}");
+}

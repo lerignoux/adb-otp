@@ -6,6 +6,7 @@ mod arm;
 mod clipboard;
 mod extract;
 mod log;
+mod notify;
 mod sms;
 mod source;
 mod util;
@@ -33,6 +34,8 @@ ARM OPTIONS
   --adb <path>         adb binary to use (default: OTP_ADB, else adb.exe, else adb)
   --serial <serial>    which device to talk to, if more than one is attached
   --clipboard <how>    auto (default) | clip | powershell | none
+  --notify <how>       auto (default) | notify-send | powershell | bell | none
+  --no-notify          same as --notify none
   --fixture <file>     read messages from a fixture file instead of a phone (testing)
   --once               single pass over the inbox, treating what is there as new (testing)
   --dry-run            log what would be copied, touch nothing
@@ -50,6 +53,9 @@ BEHAVIOUR
   * Logs go to stdout only: the code is printed, message bodies are not, nothing is written
     to disk, and the history ends when the terminal does.
   * Ctrl+C (or SIGTERM) stops it. Losing the phone is fatal, and says so.
+  * A desktop notification fires with each code: \"OTP received: <code>\". auto prefers
+    notify-send (WSLg toast), then PowerShell's balloon tip, then the terminal bell;
+    --notify bell keeps the code inside the terminal, --notify none turns it off.
 ";
 
 struct Options {
@@ -59,6 +65,7 @@ struct Options {
     interval: u64,
     limit: usize,
     clipboard: String,
+    notify: String,
     fixture: Option<String>,
     once: bool,
     dry_run: bool,
@@ -73,6 +80,7 @@ impl Default for Options {
             interval: 2,
             limit: 5,
             clipboard: "auto".to_string(),
+            notify: "auto".to_string(),
             fixture: None,
             once: false,
             dry_run: false,
@@ -118,6 +126,8 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
             "--adb" => o.adb = Some(value_of("--adb")?),
             "--serial" => o.serial = Some(value_of("--serial")?),
             "--clipboard" => o.clipboard = value_of("--clipboard")?,
+            "--notify" => o.notify = value_of("--notify")?,
+            "--no-notify" => o.notify = "none".to_string(),
             "--fixture" => o.fixture = Some(value_of("--fixture")?),
             "--once" => o.once = true,
             "--dry-run" => o.dry_run = true,
@@ -129,6 +139,12 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
     }
     if !matches!(o.clipboard.as_str(), "auto" | "clip" | "powershell" | "none") {
         return Err(fail("--clipboard wants auto, clip, powershell or none"));
+    }
+    if !matches!(
+        o.notify.as_str(),
+        "auto" | "notify-send" | "powershell" | "bell" | "none"
+    ) {
+        return Err(fail("--notify wants auto, notify-send, powershell, bell or none"));
     }
     if o.limit == 0 || o.limit > 200 {
         return Err(fail("--limit is between 1 and 200"));
@@ -163,6 +179,7 @@ fn cmd_arm(o: &Options, log: &Log) -> i32 {
             once: o.once,
             dry_run: o.dry_run,
             clipboard: &o.clipboard,
+            notify: &o.notify,
         },
         log,
     )
@@ -206,50 +223,63 @@ fn cmd_status(o: &Options, log: &Log) -> i32 {
 
 fn cmd_doctor(o: &Options, log: &Log) -> i32 {
     let mut ok = true;
+    // Missing adb is a setup problem (2); a broken phone link after that is a lost phone (3).
+    let mut exit_code = arm::EXIT_PHONE_LOST;
 
-    // 1. adb itself
-    let adb = match adb::resolve(o.adb.as_deref(), log) {
-        Ok(a) => {
-            log.plain(&format!("PASS adb: {}", a.bin));
-            a.with_serial(o.serial.as_deref())
-        }
-        Err(e) => {
-            log.plain(&format!("FAIL adb: {e}"));
-            return arm::EXIT_USAGE_OR_SETUP;
+    // 1. the message source: adb, or a fixture file when one was asked for
+    let adb: Option<Adb> = if o.fixture.is_some() {
+        log.plain(&format!("skip adb: messages come from the fixture {}", o.fixture.as_ref().unwrap()));
+        None
+    } else {
+        match adb::resolve(o.adb.as_deref(), log) {
+            Ok(a) => {
+                log.plain(&format!("PASS adb: {}", a.bin));
+                Some(a.with_serial(o.serial.as_deref()))
+            }
+            Err(e) => {
+                ok = false;
+                exit_code = arm::EXIT_USAGE_OR_SETUP;
+                log.plain(&format!("FAIL adb: {e}"));
+                None
+            }
         }
     };
 
-    // 2. the phone
-    match adb.devices(log) {
-        Ok(list) if list.is_empty() => {
-            ok = false;
-            log.plain("FAIL device: adb answers, but no device is attached (check USB debugging approval)");
-        }
-        Ok(list) => {
-            for l in &list {
-                log.plain(&format!("PASS device: {l}"));
+    // 2. the phone, 3. SMS access, 6. a look at real bodies: all need the phone.
+    if let Some(adb) = adb.as_ref() {
+        match adb.devices(log) {
+            Ok(list) if list.is_empty() => {
+                ok = false;
+                log.plain("FAIL device: adb answers, but no device is attached (check USB debugging approval)");
+            }
+            Ok(list) => {
+                for l in &list {
+                    log.plain(&format!("PASS device: {l}"));
+                }
+            }
+            Err(e) => {
+                ok = false;
+                log.plain(&format!("FAIL device: {e}"));
             }
         }
-        Err(e) => {
-            ok = false;
-            log.plain(&format!("FAIL device: {e}"));
+
+        // SMS access: the make-or-break question on newer Android.
+        match adb.sms_health(log) {
+            Ok(n) if n == 0 => {
+                ok = false;
+                log.plain("FAIL sms: readable but empty inbox? (query returned nothing)");
+            }
+            Ok(n) => log.plain(&format!("PASS sms: provider readable, {n} newest message(s) reachable")),
+            Err(e) => {
+                ok = false;
+                log.plain(&format!("FAIL sms: {e}"));
+            }
         }
+    } else {
+        log.plain("skip device, sms: no phone to ask");
     }
 
-    // 3. SMS access: the make-or-break question on newer Android.
-    match adb.sms_health(log) {
-        Ok(n) if n == 0 => {
-            ok = false;
-            log.plain("FAIL sms: readable but empty inbox? (query returned nothing)");
-        }
-        Ok(n) => log.plain(&format!("PASS sms: provider readable, {n} newest message(s) reachable")),
-        Err(e) => {
-            ok = false;
-            log.plain(&format!("FAIL sms: {e}"));
-        }
-    }
-
-    // 4. clipboard
+    // 4. clipboard and 5. notification: local, and worth reporting with no phone attached
     match clipboard::resolve(&o.clipboard, log) {
         Ok(b) => log.plain(&format!("PASS clipboard: {b:?}")),
         Err(e) => {
@@ -257,36 +287,58 @@ fn cmd_doctor(o: &Options, log: &Log) -> i32 {
             log.plain(&format!("FAIL clipboard: {e}"));
         }
     }
-
-    // 5. what the extractor sees in the real inbox (counts only, unless -v)
-    let src = AdbSource { adb: adb.clone(), limit: o.limit };
-    match src.poll(log) {
-        Ok(rows) => {
-            for m in rows.iter() {
-                let cands = extract::candidates(&m.body);
-                let shown = if log.level >= 1 && cands.len() == 1 {
-                    format!("code {}", cands[0])
-                } else {
-                    format!("{} candidate(s)", cands.len())
-                };
-                log.plain(&format!(
-                    "  #{} {} @ {} — {}",
-                    m.id,
-                    if m.address.trim().is_empty() { "(unknown)" } else { m.address.trim() },
-                    util::fmt_utc(m.date_ms),
-                    shown
-                ));
+    let nb = notify::resolve(&o.notify, log);
+    if nb == notify::Backend::Off {
+        log.plain("notify: off (--notify none)");
+    } else {
+        // A notification backend is a nicety, so a deaf one is a warning, not "not ready".
+        // It really tries, because a binary that exists but cannot reach the desktop is not a pass.
+        match notify::probe(nb, log) {
+            Ok(()) => log.plain(&format!("PASS notify: {nb} (a test notification was just shown)")),
+            Err(e) => {
+                log.plain(&format!("WARN notify: {nb} could not show one: {e}"));
+                log.plain("       the terminal bell always works: --notify bell");
             }
         }
-        Err(e) => log.plain(&format!("  no messages to inspect: {e}")),
+    }
+
+    // 6. what the extractor sees in the inbox (counts only, unless -v)
+    let src: Option<Box<dyn MessageSource>> = if let Some(ref f) = o.fixture {
+        Some(Box::new(FixtureSource { path: f.clone() }))
+    } else {
+        adb.as_ref()
+            .map(|a| Box::new(AdbSource { adb: a.clone(), limit: o.limit }) as Box<dyn MessageSource>)
+    };
+    match src {
+        None => log.plain("  no messages to inspect: no source"),
+        Some(src) => match src.poll(log) {
+            Ok(rows) => {
+                for m in rows.iter() {
+                    let cands = extract::candidates(&m.body);
+                    let shown = if log.level >= 1 && cands.len() == 1 {
+                        format!("code {}", cands[0])
+                    } else {
+                        format!("{} candidate(s)", cands.len())
+                    };
+                    log.plain(&format!(
+                        "  #{} {} @ {} — {}",
+                        m.id,
+                        if m.address.trim().is_empty() { "(unknown)" } else { m.address.trim() },
+                        util::fmt_utc(m.date_ms),
+                        shown
+                    ));
+                }
+            }
+            Err(e) => log.plain(&format!("  no messages to inspect: {e}")),
+        },
     }
 
     if ok {
-        log.plain("ready: run `otp arm`");
+        log.plain("ready: run `./bin/otp arm`");
         arm::EXIT_OK
     } else {
         log.plain("not ready: see the FAIL lines above");
-        arm::EXIT_PHONE_LOST
+        exit_code
     }
 }
 
