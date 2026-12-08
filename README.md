@@ -135,8 +135,17 @@ source "$HOME/.cargo/env"
 ```
 
 `make install` builds a **statically linked** release binary, so it runs on Ubuntu 22.04
-and 24.04 alike. `make demo` prints the log lines against the sample fixtures without
-touching anything.
+and 24.04 alike, installs it as `~/.local/bin/otp-bridge`, puts a real `otp` symlink next to
+it (no shell alias to remember), and adds `~/.local/bin` to `PATH` in the rc file of
+whichever shell `$SHELL` says you use (`~/.zshrc` for zsh, `~/.bashrc` for bash).
+
+After installing, activate it in the current shell:
+
+```bash
+source ~/.zshrc     # or ~/.bashrc - or just call ~/.local/bin/otp
+```
+
+`make demo` prints the log lines against the sample fixtures without touching anything.
 
 ## First run
 
