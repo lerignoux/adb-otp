@@ -36,20 +36,29 @@ pub struct Adb {
 pub fn resolve(explicit: Option<&str>, log: &Log) -> Result<Adb, String> {
     if let Some(p) = explicit {
         if util::which(p).is_some() {
-            return Ok(Adb { bin: p.to_string(), serial: None });
+            return Ok(Adb {
+                bin: p.to_string(),
+                serial: None,
+            });
         }
         return Err(format!("adb not found: {p}"));
     }
     if let Ok(p) = std::env::var("OTP_ADB") {
         if util::which(&p).is_some() {
-            return Ok(Adb { bin: p, serial: None });
+            return Ok(Adb {
+                bin: p,
+                serial: None,
+            });
         }
         return Err(format!("OTP_ADB points at a missing adb: {p}"));
     }
     for cand in ["adb.exe", "adb"] {
         if let Some(found) = util::which(cand) {
             log.detail(&format!("adb: using {found}"));
-            return Ok(Adb { bin: found, serial: None });
+            return Ok(Adb {
+                bin: found,
+                serial: None,
+            });
         }
     }
     Err("no adb found (looked for adb.exe then adb). Install platform-tools on Windows, or set OTP_ADB.".to_string())
@@ -97,15 +106,9 @@ impl Adb {
         };
         let stdout = String::from_utf8_lossy(&out.stdout).to_string();
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-        log.dump(&format!(
-            "< stdout: {}",
-            stdout.trim().replace('\n', " ⏎ ")
-        ));
+        log.dump(&format!("< stdout: {}", stdout.trim().replace('\n', " ⏎ ")));
         if !stderr.trim().is_empty() {
-            log.dump(&format!(
-                "! stderr: {}",
-                stderr.trim().replace('\n', " ⏎ ")
-            ));
+            log.dump(&format!("! stderr: {}", stderr.trim().replace('\n', " ⏎ ")));
         }
         let blob = format!("{stdout}\n{stderr}");
         if blob.contains("no devices")
@@ -154,7 +157,9 @@ impl Adb {
         );
         match self.run(&["exec-out", cmd.as_str()], log) {
             Ok(out) => Ok(sms::parse_query_rows(&out)),
-            Err(AdbError::Transient(msg)) if msg.contains("near \"LIMIT\"") || msg.contains("syntax") => {
+            Err(AdbError::Transient(msg))
+                if msg.contains("near \"LIMIT\"") || msg.contains("syntax") =>
+            {
                 // Some builds refuse LIMIT inside the sort order; fall back to sorting only.
                 log.detail("device rejected LIMIT in the sort order, retrying without it");
                 let cmd2 = "content query --uri content://sms/ --projection _id:address:body:date --sort 'date DESC'";
@@ -173,7 +178,10 @@ impl Adb {
             Ok(rows) => Ok(rows.len()),
             Err(AdbError::Lost(m)) => Err(format!("phone not reachable: {m}")),
             Err(AdbError::Transient(m)) => {
-                if m.contains("Permission Denial") || m.contains("SecurityException") || m.contains("READ_SMS") {
+                if m.contains("Permission Denial")
+                    || m.contains("SecurityException")
+                    || m.contains("READ_SMS")
+                {
                     Err("the device refused to share SMS with adb (permission denied). See README 'SMS access denied'.".to_string())
                 } else {
                     Err(format!("sms query failed: {m}"))

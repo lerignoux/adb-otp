@@ -61,10 +61,7 @@ pub fn which(name: &str) -> Option<String> {
         }
     }
     // Belt and braces: interop paths that are sometimes not on PATH.
-    for dir in [
-        "/mnt/c/Windows/System32",
-        "/mnt/c/Windows",
-    ] {
+    for dir in ["/mnt/c/Windows/System32", "/mnt/c/Windows"] {
         let cand = format!("{dir}/{name}");
         if std::path::Path::new(&cand).exists() {
             return Some(cand);

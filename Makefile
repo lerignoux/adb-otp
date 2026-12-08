@@ -4,7 +4,7 @@
 BIN := otp-bridge
 export RUSTFLAGS := -C target-feature=+crt-static
 
-.PHONY: help build test demo doctor status arm clean
+.PHONY: help build test fmt lint check demo doctor status arm clean
 
 help:
 	@awk 'BEGIN {FS=":.*?## "} /^[a-z-]+:.*?## / {printf "  %-8s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -18,6 +18,14 @@ build: ## static release build, then expose it as ./bin/otp-bridge and ./bin/otp
 
 test: ## unit tests + fixture-driven CLI tests, no phone needed
 	cargo test
+
+fmt: ## format with rustfmt (needs: rustup component add rustfmt)
+	cargo fmt
+
+lint: ## clippy with warnings as errors (needs: rustup component add clippy)
+	cargo clippy --all-targets -- -D warnings
+
+check: fmt lint test ## the whole gate before committing
 
 demo: build ## print the log lines against the sample fixtures, changing nothing
 	./bin/$(BIN) arm --fixture tests/fixtures/microsoft.txt --once --dry-run -v

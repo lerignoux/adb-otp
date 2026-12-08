@@ -122,10 +122,11 @@ pub fn probe(backend: Backend, log: &Log) -> Result<(), String> {
     match backend {
         Backend::Off | Backend::Bell => Ok(()),
         b => {
-            let (exe, args) = match argv(b, &title(), "test notification: no code in this one", 3000) {
-                Some(v) => v,
-                None => return Ok(()),
-            };
+            let (exe, args) =
+                match argv(b, &title(), "test notification: no code in this one", 3000) {
+                    Some(v) => v,
+                    None => return Ok(()),
+                };
             let out = Command::new(exe)
                 .args(&args)
                 .output()
@@ -153,7 +154,9 @@ pub fn resolve(pref: &str, log: &Log) -> Backend {
             if util::which("notify-send").is_some() {
                 Backend::NotifySend
             } else {
-                log.detail("notify-send not installed (apt install libnotify-bin); using another backend");
+                log.detail(
+                    "notify-send not installed (apt install libnotify-bin); using another backend",
+                );
                 fallback(log)
             }
         }
@@ -161,7 +164,9 @@ pub fn resolve(pref: &str, log: &Log) -> Backend {
             if util::which("powershell.exe").is_some() || util::which("pwsh.exe").is_some() {
                 Backend::PowerShell
             } else {
-                log.detail("no Windows PowerShell reachable from this distro; using another backend");
+                log.detail(
+                    "no Windows PowerShell reachable from this distro; using another backend",
+                );
                 fallback(log)
             }
         }
@@ -231,7 +236,9 @@ impl Notifier {
             match Command::new(exe).args(&args).stderr(Stdio::null()).spawn() {
                 Ok(child) => self.live.push(child),
                 Err(e) => {
-                    log.detail(&format!("notification via {exe} failed: {e}, using the terminal bell"));
+                    log.detail(&format!(
+                        "notification via {exe} failed: {e}, using the terminal bell"
+                    ));
                     self.backend = Backend::Bell;
                     Self::bell();
                 }
@@ -287,8 +294,9 @@ impl Notifier {
 
     fn reap(&mut self) {
         self.live.retain_mut(|c| match c.try_wait() {
-            Ok(Some(_)) => false,
-            _ => true,
+            Ok(None) => true,     // still showing its notification
+            Ok(Some(_)) => false, // exited: collect it
+            Err(_) => false,      // lost track of it
         });
     }
 }
@@ -305,7 +313,13 @@ mod tests {
 
     #[test]
     fn notify_send_gets_a_timeout_and_two_positional_fields() {
-        let (exe, args) = argv(Backend::NotifySend, "otp-bridge", "OTP received: 418932", 6000).unwrap();
+        let (exe, args) = argv(
+            Backend::NotifySend,
+            "otp-bridge",
+            "OTP received: 418932",
+            6000,
+        )
+        .unwrap();
         assert_eq!(exe, "notify-send");
         assert_eq!(
             args,
@@ -321,7 +335,10 @@ mod tests {
     #[test]
     fn the_balloon_script_carries_the_text_in_a_single_quoted_string() {
         let s = balloon_script("otp-bridge", "OTP received: 418932", 6000);
-        assert!(s.contains("$n.BalloonTipText = 'OTP received: 418932';"), "{s}");
+        assert!(
+            s.contains("$n.BalloonTipText = 'OTP received: 418932';"),
+            "{s}"
+        );
         assert!(s.contains("ShowBalloonTip(6000)"), "{s}");
         assert!(!s.contains('"'), "no embedded double quotes: {s}");
     }

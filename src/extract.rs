@@ -34,14 +34,18 @@ mod tests {
 
     #[test]
     fn picks_a_plain_microsoft_code() {
-        let body = "Microsoft: 418932 is your Microsoft verification code. It expires in 15 minutes.";
+        let body =
+            "Microsoft: 418932 is your Microsoft verification code. It expires in 15 minutes.";
         assert_eq!(one(body).as_deref(), Some("418932"));
     }
 
     #[test]
     fn ignores_longer_and_shorter_digit_runs() {
         // 11-digit phone number, 4-digit card tail, 2-digit expiry: no candidate.
-        assert_eq!(one("Call 0612345678 about card 1234, 15 min").as_deref(), None);
+        assert_eq!(
+            one("Call 0612345678 about card 1234, 15 min").as_deref(),
+            None
+        );
         // 7 digits is not a code.
         assert_eq!(one("code 1234567").as_deref(), None);
         // 5 digits is not a code.
@@ -57,7 +61,10 @@ mod tests {
 
     #[test]
     fn repeated_same_code_is_one_candidate() {
-        assert_eq!(one("Code 418932. Repeat 418932.").as_deref(), Some("418932"));
+        assert_eq!(
+            one("Code 418932. Repeat 418932.").as_deref(),
+            Some("418932")
+        );
     }
 
     #[test]

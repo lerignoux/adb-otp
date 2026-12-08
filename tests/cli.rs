@@ -45,7 +45,10 @@ fn verbose_shows_the_sender_and_the_message_time() {
         "-v",
     ]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("sms from MyOperator @ 2024-04-05 19:34:40 -- 907145"), "{out}");
+    assert!(
+        out.contains("sms from MyOperator @ 2024-04-05 19:34:40 -- 907145"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -59,7 +62,10 @@ fn ambiguous_message_is_bailed_on_and_no_code_is_shown() {
         "-v",
     ]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("ambiguous: 2 different 6-digit codes"), "{out}");
+    assert!(
+        out.contains("ambiguous: 2 different 6-digit codes"),
+        "{out}"
+    );
     assert!(!out.contains("code copied"), "{out}");
     assert!(!out.contains("would copy"), "{out}");
     assert!(!out.contains("418932"), "{out}");
@@ -108,12 +114,17 @@ fn the_inbox_at_arm_time_is_a_baseline_and_is_never_copied() {
         .expect("spawn otp-bridge");
     std::thread::sleep(std::time::Duration::from_millis(400));
     let _ = child.kill();
+    // Reap it: an unreaped child would linger as a zombie for the rest of the test run.
+    let _ = child.wait();
     let mut out = String::new();
     if let Some(mut pipe) = child.stdout.take() {
         let _ = pipe.read_to_string(&mut out);
     }
     assert!(out.contains("armed: watching"), "{out}");
-    assert!(out.contains("1 message(s) already in the inbox are ignored"), "{out}");
+    assert!(
+        out.contains("1 message(s) already in the inbox are ignored"),
+        "{out}"
+    );
     assert!(!out.contains("418932"), "{out}");
 }
 
@@ -132,7 +143,10 @@ fn bad_flags_are_usage_errors_before_anything_is_read() {
 fn help_and_version_work_without_adb() {
     let (out, code) = run(&["help"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("Only messages that arrived after arming are ever copied"), "{out}");
+    assert!(
+        out.contains("Only messages that arrived after arming are ever copied"),
+        "{out}"
+    );
 
     let (out, code) = run(&["version"]);
     assert_eq!(code, 0, "{out}");

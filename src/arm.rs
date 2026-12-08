@@ -47,7 +47,10 @@ pub fn run(src: &dyn MessageSource, opts: &ArmOptions, log: &Log) -> i32 {
     let first = match src.poll(log) {
         Ok(rows) => rows,
         Err(SourceError::Fatal(m)) | Err(SourceError::Retryable(m)) => {
-            log.error(&format!("cannot read messages from {}: {m}", src.describe()));
+            log.error(&format!(
+                "cannot read messages from {}: {m}",
+                src.describe()
+            ));
             return EXIT_PHONE_LOST;
         }
     };
@@ -100,7 +103,9 @@ pub fn run(src: &dyn MessageSource, opts: &ArmOptions, log: &Log) -> i32 {
                     log.error(&format!("phone lost after {fails} failed reads: {m}"));
                     return EXIT_PHONE_LOST;
                 }
-                log.detail(&format!("read failed ({fails}/{MAX_FAILED_POLLS}), retrying: {m}"));
+                log.detail(&format!(
+                    "read failed ({fails}/{MAX_FAILED_POLLS}), retrying: {m}"
+                ));
                 Vec::new()
             }
         };
@@ -120,7 +125,11 @@ fn handle(
     } else {
         msg.address.trim().to_string()
     };
-    log.dump(&format!("body #{}: {}", msg.id, util::single_line(&msg.body)));
+    log.dump(&format!(
+        "body #{}: {}",
+        msg.id,
+        util::single_line(&msg.body)
+    ));
     let cands = extract::candidates(&msg.body);
     let when = util::fmt_utc(msg.date_ms);
     match cands.len() {

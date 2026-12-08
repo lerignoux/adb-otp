@@ -24,7 +24,9 @@ pub fn resolve(pref: &str, log: &Log) -> Result<Backend, String> {
             if util::which("clip.exe").is_some() {
                 Backend::ClipExe
             } else {
-                return Err("clip.exe not found (Windows interop disabled in this distro?)".to_string());
+                return Err(
+                    "clip.exe not found (Windows interop disabled in this distro?)".to_string(),
+                );
             }
         }
         "powershell" => {
@@ -43,7 +45,10 @@ pub fn resolve(pref: &str, log: &Log) -> Result<Backend, String> {
                 log.detail("clip.exe unavailable, falling back to Set-Clipboard");
                 Backend::PowerShell
             } else {
-                return Err("no clipboard writer available: neither clip.exe nor powershell.exe found".to_string());
+                return Err(
+                    "no clipboard writer available: neither clip.exe nor powershell.exe found"
+                        .to_string(),
+                );
             }
         }
     };
@@ -88,7 +93,11 @@ pub fn copy(backend: Backend, code: &str, log: &Log) -> Result<(), String> {
         }
         Backend::PowerShell => {
             // -EncodedCommand would be needed only for non-ASCII; a sign-in code is six ASCII digits.
-            let exe = if util::which("pwsh.exe").is_some() { "pwsh.exe" } else { "powershell.exe" };
+            let exe = if util::which("pwsh.exe").is_some() {
+                "pwsh.exe"
+            } else {
+                "powershell.exe"
+            };
             log.dump(&format!("$ {exe} Set-Clipboard {code}"));
             let out = Command::new(exe)
                 .args([

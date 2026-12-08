@@ -116,13 +116,15 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
             "--interval" => {
                 let v = value_of("--interval")?;
                 o.interval = v
-                    .trim_end_matches(|c| c == 's' || c == 'S')
+                    .trim_end_matches(['s', 'S'])
                     .parse::<u64>()
                     .map_err(|_| fail(format!("--interval wants seconds, got {v}")))?;
             }
-            "--limit" => o.limit = value_of("--limit")?
-                .parse::<usize>()
-                .map_err(|_| fail("--limit wants a number"))?,
+            "--limit" => {
+                o.limit = value_of("--limit")?
+                    .parse::<usize>()
+                    .map_err(|_| fail("--limit wants a number"))?
+            }
             "--adb" => o.adb = Some(value_of("--adb")?),
             "--serial" => o.serial = Some(value_of("--serial")?),
             "--clipboard" => o.clipboard = value_of("--clipboard")?,
@@ -137,14 +139,19 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
     if cmd.is_empty() {
         cmd = "help".to_string();
     }
-    if !matches!(o.clipboard.as_str(), "auto" | "clip" | "powershell" | "none") {
+    if !matches!(
+        o.clipboard.as_str(),
+        "auto" | "clip" | "powershell" | "none"
+    ) {
         return Err(fail("--clipboard wants auto, clip, powershell or none"));
     }
     if !matches!(
         o.notify.as_str(),
         "auto" | "notify-send" | "powershell" | "bell" | "none"
     ) {
-        return Err(fail("--notify wants auto, notify-send, powershell, bell or none"));
+        return Err(fail(
+            "--notify wants auto, notify-send, powershell, bell or none",
+        ));
     }
     if o.limit == 0 || o.limit > 200 {
         return Err(fail("--limit is between 1 and 200"));
@@ -159,7 +166,10 @@ fn make_source(o: &Options, log: &Log) -> Result<(Box<dyn MessageSource>, Option
     }
     let adb = adb::resolve(o.adb.as_deref(), log)?.with_serial(o.serial.as_deref());
     Ok((
-        Box::new(AdbSource { adb: adb.clone(), limit: o.limit }),
+        Box::new(AdbSource {
+            adb: adb.clone(),
+            limit: o.limit,
+        }),
         Some(adb),
     ))
 }
@@ -205,10 +215,21 @@ fn cmd_status(o: &Options, log: &Log) -> i32 {
     };
     let newest = msgs
         .first()
-        .map(|m| format!("#{} from {} @ {}", m.id, m.address, util::fmt_utc(m.date_ms)))
+        .map(|m| {
+            format!(
+                "#{} from {} @ {}",
+                m.id,
+                m.address,
+                util::fmt_utc(m.date_ms)
+            )
+        })
         .unwrap_or_else(|| "none".to_string());
     let device = adb
-        .map(|a| a.serial.clone().unwrap_or_else(|| "first attached".to_string()))
+        .map(|a| {
+            a.serial
+                .clone()
+                .unwrap_or_else(|| "first attached".to_string())
+        })
         .unwrap_or_else(|| "fixture".to_string());
     log.plain(&format!(
         "source {} · device {} · {} message(s) read, newest {} · clipboard {}",
@@ -227,8 +248,8 @@ fn cmd_doctor(o: &Options, log: &Log) -> i32 {
     let mut exit_code = arm::EXIT_PHONE_LOST;
 
     // 1. the message source: adb, or a fixture file when one was asked for
-    let adb: Option<Adb> = if o.fixture.is_some() {
-        log.plain(&format!("skip adb: messages come from the fixture {}", o.fixture.as_ref().unwrap()));
+    let adb: Option<Adb> = if let Some(ref f) = o.fixture {
+        log.plain(&format!("skip adb: messages come from the fixture {f}"));
         None
     } else {
         match adb::resolve(o.adb.as_deref(), log) {
@@ -265,11 +286,13 @@ fn cmd_doctor(o: &Options, log: &Log) -> i32 {
 
         // SMS access: the make-or-break question on newer Android.
         match adb.sms_health(log) {
-            Ok(n) if n == 0 => {
+            Ok(0) => {
                 ok = false;
                 log.plain("FAIL sms: readable but empty inbox? (query returned nothing)");
             }
-            Ok(n) => log.plain(&format!("PASS sms: provider readable, {n} newest message(s) reachable")),
+            Ok(n) => log.plain(&format!(
+                "PASS sms: provider readable, {n} newest message(s) reachable"
+            )),
             Err(e) => {
                 ok = false;
                 log.plain(&format!("FAIL sms: {e}"));
@@ -294,7 +317,9 @@ fn cmd_doctor(o: &Options, log: &Log) -> i32 {
         // A notification backend is a nicety, so a deaf one is a warning, not "not ready".
         // It really tries, because a binary that exists but cannot reach the desktop is not a pass.
         match notify::probe(nb, log) {
-            Ok(()) => log.plain(&format!("PASS notify: {nb} (a test notification was just shown)")),
+            Ok(()) => log.plain(&format!(
+                "PASS notify: {nb} (a test notification was just shown)"
+            )),
             Err(e) => {
                 log.plain(&format!("WARN notify: {nb} could not show one: {e}"));
                 log.plain("       the terminal bell always works: --notify bell");
@@ -306,8 +331,12 @@ fn cmd_doctor(o: &Options, log: &Log) -> i32 {
     let src: Option<Box<dyn MessageSource>> = if let Some(ref f) = o.fixture {
         Some(Box::new(FixtureSource { path: f.clone() }))
     } else {
-        adb.as_ref()
-            .map(|a| Box::new(AdbSource { adb: a.clone(), limit: o.limit }) as Box<dyn MessageSource>)
+        adb.as_ref().map(|a| {
+            Box::new(AdbSource {
+                adb: a.clone(),
+                limit: o.limit,
+            }) as Box<dyn MessageSource>
+        })
     };
     match src {
         None => log.plain("  no messages to inspect: no source"),
@@ -323,7 +352,11 @@ fn cmd_doctor(o: &Options, log: &Log) -> i32 {
                     log.plain(&format!(
                         "  #{} {} @ {} — {}",
                         m.id,
-                        if m.address.trim().is_empty() { "(unknown)" } else { m.address.trim() },
+                        if m.address.trim().is_empty() {
+                            "(unknown)"
+                        } else {
+                            m.address.trim()
+                        },
                         util::fmt_utc(m.date_ms),
                         shown
                     ));

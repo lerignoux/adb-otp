@@ -17,7 +17,9 @@ pub struct Sms {
 fn digits_after(hay: &str, marker: &str) -> Option<i64> {
     let p = hay.find(marker)? + marker.len();
     let rest = hay[p..].trim_start();
-    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
     if end == 0 {
         return None;
     }
@@ -126,7 +128,7 @@ pub fn parse_fixture(text: &str) -> Vec<Sms> {
         }
     }
     // Newest first, like the device query.
-    rows.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+    rows.sort_by_key(|m| std::cmp::Reverse(m.date_ms));
     rows
 }
 
@@ -134,7 +136,8 @@ pub fn parse_fixture(text: &str) -> Vec<Sms> {
 mod tests {
     use super::*;
 
-    const ROW: &str = "Row: 0 _id=42, address=Microsoft, body=Microsoft: 418932 is your code, date=1712345678901";
+    const ROW: &str =
+        "Row: 0 _id=42, address=Microsoft, body=Microsoft: 418932 is your code, date=1712345678901";
 
     #[test]
     fn parses_a_single_row() {
@@ -162,7 +165,10 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].date_ms, 1712345678901);
         assert!(rows[0].body.contains("date=01/01"));
-        assert_eq!(crate::extract::candidates(&rows[0].body), vec!["418932".to_string()]);
+        assert_eq!(
+            crate::extract::candidates(&rows[0].body),
+            vec!["418932".to_string()]
+        );
     }
 
     #[test]
@@ -182,7 +188,9 @@ mod tests {
     #[test]
     fn empty_input_yields_no_rows() {
         assert!(parse_query_rows("").is_empty());
-        assert!(parse_query_rows("content query : Result Row: java.lang.SecurityException").is_empty());
+        assert!(
+            parse_query_rows("content query : Result Row: java.lang.SecurityException").is_empty()
+        );
         assert!(parse_fixture("").is_empty());
     }
 }
