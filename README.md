@@ -98,7 +98,7 @@ It watches your inbox while armed, prints the code, and puts it on the clipboard
 **It never types, clicks, submits, or touches the sign-in window.**
 
 ```
-$ otp arm
+$ ./bin/otp arm
 armed: watching adb.exe device R5CT123ABC since 2026-12-07 09:03:11 — 5 message(s) already in the inbox are ignored, Ctrl+C to stop
 otp from Microsoft -- 418932 code copied            ← 2 s after the SMS lands; Ctrl+V in the browser
 ^C
@@ -123,10 +123,10 @@ the machine.
 | Host | WSL2 distro (Ubuntu) with interop enabled — the tool calls `adb.exe`, `clip.exe`, `powershell.exe` from Linux |
 | Windows | `adb` (platform-tools) already working, phone authorised by USB debugging |
 | Phone | Any Android with the stock SMS app; **verified on Galaxy S24 (SM-S9210), Android 17**: `adb` can read the SMS provider |
-| Build | Rust ≥ 1.61, but use `rustup` stable: distro packages of cargo are too old for this repo's `~/.cargo/config.toml` |
+| Build | Rust ≥ 1.61, but use `rustup` stable: the distro's own cargo package is too old (and chokes on a modern `~/.cargo/config.toml`) |
 | Nothing else | Zero crates — the build works offline (see `docs/adr/0002-std-only-rust.md`) |
 
-## Build and install (inside your WSL distro)
+## Build (inside your WSL distro)
 
 ```bash
 # toolchain, once
@@ -134,25 +134,35 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profil
 source "$HOME/.cargo/env"
 ```
 
-`make install` builds a **statically linked** release binary (so it runs on Ubuntu 22.04 and
-24.04 alike) and drops it in `~/.local/bin/otp-bridge`, with an `otp` symlink beside it.
-
-**It writes nothing else. No `~/.zshrc`, no `~/.bashrc`, no aliases, no PATH edits** - if
-`~/.local/bin` is not already on your `PATH`, the installer prints the options and leaves
-your shell config alone:
+`make build` produces a **statically linked** release binary, so the same file runs on
+Ubuntu 22.04 and 24.04. Then run it from here:
 
 ```bash
-~/.local/bin/otp arm                                  # by path, no setup at all
-export PATH="$HOME/.local/bin:$PATH"                  # this shell only
-sudo DEST=/usr/local/bin ./install.sh                 # on PATH for everyone, no dotfiles
+./bin/otp doctor
+./bin/otp arm
 ```
 
-`make demo` prints the log lines against the sample fixtures without touching anything.
+### Footprint
+
+There is **no install step** on purpose (`docs/adr/0004-no-install-step-output-lives-in-bin.md`):
+
+- the project writes only `./target` (cargo) and `./bin` (the binary) - both git-ignored;
+- nothing goes to `~/.local/bin` or `/usr/local/bin`, no symlinks outside the folder, no
+  `~/.zshrc` / `~/.bashrc` edits, no aliases; if you want the short name `otp`, alias it in
+  your own config - that is your call, not the project's;
+- the only thing outside the folder is the Rust toolchain you install deliberately
+  (`~/.rustup`, `~/.cargo`). The crate has **zero dependencies**, so cargo downloads no
+  registry data at all: `cargo test --offline` passes;
+- the program writes no files ever - stdout plus one clipboard write. No logs, no state.
+
+Uninstalling: delete the folder (`make clean` removes `./target` and `./bin` first).
+
+`make demo` prints the log lines against the sample fixtures, changing nothing.
 
 ## First run
 
 ```bash
-otp doctor
+./bin/otp doctor
 ```
 
 ```
@@ -161,7 +171,7 @@ PASS device: R5CT123ABC   device product:SM-S9210 model:SM_S9210 device:SM-S9210
 PASS sms: provider readable, 1 newest message(s) reachable
 PASS clipboard: ClipExe
   #1487 Microsoft @ 2026-12-07 09:02:55 — code 418932
-ready: run `otp arm`
+ready: run `./bin/otp arm`
 ```
 
 That `PASS sms` line is the one that matters: it answers whether your Android lets `adb`
@@ -170,13 +180,16 @@ see the SMS provider at all. If it says `FAIL sms`, see *SMS access denied* belo
 ## Daily use
 
 ```bash
-otp arm                  # start watching (terminal stays open)
-otp arm -v               # same, with timestamps and the messages it ignored
-otp status               # one line: what it sees, no watching
-otp doctor               # full health check when something stopped working
+./bin/otp arm            # start watching (terminal stays open)
+./bin/otp arm -v         # same, with timestamps and the messages it ignored
+./bin/otp status         # one line: what it sees, no watching
+./bin/otp doctor         # full health check when something stopped working
 ```
 
-Start `otp arm` a moment before you sign in. When the SMS arrives you get
+If you want the bare name, put it in your own shell config - that is deliberately not the
+project's job: `alias otp="$PWD/bin/otp"`.
+
+Start `./bin/otp arm` a moment before you sign in. When the SMS arrives you get
 `otp from <sender> -- <code> code copied` about two seconds later, the code is already
 on the clipboard, and you `Ctrl+V` into the page and validate. `Ctrl+C` (or `SIGTERM`)
 stops it.
@@ -238,7 +251,7 @@ The CLI tests drive the real decision path through a fixture source and `--dry-r
 captured inbox:
 
 ```bash
-otp arm --fixture /path/to/captured.txt --once --dry-run -v
+./bin/otp arm --fixture /path/to/captured.txt --once --dry-run -v
 ```
 
 Fixture records are `id:` / `date:` / `address:` / `body:` blocks separated by `---`.
@@ -271,9 +284,9 @@ a design change, not a flag (see `docs/adr/0001-windows-adb-via-wsl-interop.md`)
 `--clipboard powershell` (`Set-Clipboard`, ~1 s slower) or re-enable interop.
 
 **`phone lost after 3 failed reads`** — cable, sleep, or the debugging prompt was
-dismissed. `otp doctor` tells you which.
+dismissed. `./bin/otp doctor` tells you which.
 
-**Two devices** — `otp arm --serial R5CT123ABC`.
+**Two devices** — `./bin/otp arm --serial R5CT123ABC`.
 
 **Busy feel** — each poll is one short `adb.exe` call; raise `--interval 5` if that
 bothers your machine.

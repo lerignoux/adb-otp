@@ -1,5 +1,11 @@
+# Build output: the only things this project ever writes, and both stay in this folder.
 /target
-*.log
+/bin
+
+# Optional: if you keep the Rust toolchain inside the project (see README "Footprint").
+/.cargo
+/.rustup
 
 # Any real inbox capture you drop in here stays out of git.
 /fixtures/real/
+*.log
