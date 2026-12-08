@@ -122,7 +122,7 @@ the machine.
 |---|---|
 | Host | WSL2 distro (Ubuntu) with interop enabled — the tool calls `adb.exe`, `clip.exe`, `powershell.exe` from Linux |
 | Windows | `adb` (platform-tools) already working, phone authorised by USB debugging |
-| Phone | Any Android with the stock SMS app; tested design target: Galaxy S24 / Android 17 |
+| Phone | Any Android with the stock SMS app; **verified on Galaxy S24 (SM-S9210), Android 17**: `adb` can read the SMS provider |
 | Build | Rust ≥ 1.61, but use `rustup` stable: distro packages of cargo are too old for this repo's `~/.cargo/config.toml` |
 | Nothing else | Zero crates — the build works offline (see `docs/adr/0002-std-only-rust.md`) |
 

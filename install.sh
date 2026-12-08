@@ -23,12 +23,13 @@ case "$(basename "${SHELL:-/bin/sh}")" in
   *) rc="$HOME/.profile" ;;
 esac
 
-if [[ ":$PATH:" != *":$dest_dir:"* ]] && ! grep -q "$dest_dir" "$rc" 2>/dev/null; then
+marker="# otp-bridge: PATH"
+if [[ ":$PATH:" != *":$dest_dir:"* ]] && ! grep -qF "$marker" "$rc" 2>/dev/null; then
   mkdir -p "$(dirname "$rc")"
   if [[ $rc == *fish* ]]; then
-    printf '\n# otp-bridge\nset -gx PATH $HOME/.local/bin $PATH\n' >>"$rc"
+    printf '\n%s\nset -gx PATH %s $PATH\n' "$marker" "$dest_dir" >>"$rc"
   else
-    printf '\n# otp-bridge: SMS sign-in code to clipboard\nexport PATH="$HOME/.local/bin:$PATH"\n' >>"$rc"
+    printf '\n%s\nexport PATH="%s:$PATH"\n' "$marker" "$dest_dir" >>"$rc"
   fi
   echo "added $dest_dir to PATH in $rc"
 fi
