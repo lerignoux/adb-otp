@@ -2,7 +2,7 @@
 name = "otp-bridge"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.61"
 description = "Copy the sign-in code from an SMS on your Android phone straight to the WSL/Windows clipboard"
 license = "MIT"
 

@@ -123,7 +123,7 @@ the machine.
 | Host | WSL2 distro (Ubuntu) with interop enabled — the tool calls `adb.exe`, `clip.exe`, `powershell.exe` from Linux |
 | Windows | `adb` (platform-tools) already working, phone authorised by USB debugging |
 | Phone | Any Android with the stock SMS app; tested design target: Galaxy S24 / Android 17 |
-| Build | Rust ≥ 1.75 (`rustup`, minimal profile is enough) |
+| Build | Rust ≥ 1.61, but use `rustup` stable: distro packages of cargo are too old for this repo's `~/.cargo/config.toml` |
 | Nothing else | Zero crates — the build works offline (see `docs/adr/0002-std-only-rust.md`) |
 
 ## Build and install (inside your WSL distro)
@@ -235,6 +235,15 @@ Anything you drop in `fixtures/real/` is git-ignored, so real captures never get
 committed.
 
 ## Troubleshooting
+
+```bash
+# toolchain, once
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+source "$HOME/.cargo/env"
+```
+
+Better: install rustup below - you get a cargo that understands `sparse`, and a rustc new
+enough for this crate (`rust-version = 1.61`).
 
 **`FAIL adb: no adb found`** — interop is off or platform-tools is not on the Windows
 `PATH`. Check from the distro: `adb.exe version`. If only a Windows path works, use
