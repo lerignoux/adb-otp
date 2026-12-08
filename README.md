@@ -134,15 +134,17 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profil
 source "$HOME/.cargo/env"
 ```
 
-`make install` builds a **statically linked** release binary, so it runs on Ubuntu 22.04
-and 24.04 alike, installs it as `~/.local/bin/otp-bridge`, puts a real `otp` symlink next to
-it (no shell alias to remember), and adds `~/.local/bin` to `PATH` in the rc file of
-whichever shell `$SHELL` says you use (`~/.zshrc` for zsh, `~/.bashrc` for bash).
+`make install` builds a **statically linked** release binary (so it runs on Ubuntu 22.04 and
+24.04 alike) and drops it in `~/.local/bin/otp-bridge`, with an `otp` symlink beside it.
 
-After installing, activate it in the current shell:
+**It writes nothing else. No `~/.zshrc`, no `~/.bashrc`, no aliases, no PATH edits** - if
+`~/.local/bin` is not already on your `PATH`, the installer prints the options and leaves
+your shell config alone:
 
 ```bash
-source ~/.zshrc     # or ~/.bashrc - or just call ~/.local/bin/otp
+~/.local/bin/otp arm                                  # by path, no setup at all
+export PATH="$HOME/.local/bin:$PATH"                  # this shell only
+sudo DEST=/usr/local/bin ./install.sh                 # on PATH for everyone, no dotfiles
 ```
 
 `make demo` prints the log lines against the sample fixtures without touching anything.
@@ -282,3 +284,4 @@ bothers your machine.
 - `docs/adr/0001` — why the phone is reached through the Windows adb, not usbipd or a container.
 - `docs/adr/0002` — why there are no dependencies.
 - `docs/adr/0003` — why it stops at the clipboard.
+- `docs/adr/0004` — why the installer never edits your shell config.

@@ -19,7 +19,7 @@ demo: static ## show the log lines against the sample fixtures, touching nothing
 	./target/release/$(BIN) arm --fixture tests/fixtures/microsoft.txt --once --dry-run -v
 	./target/release/$(BIN) arm --fixture tests/fixtures/ambiguous.txt --once --dry-run -v
 
-install: static ## install into ~/.local/bin and add the 'otp' alias to ~/.bashrc
+install: static ## install into ~/.local/bin (+ otp symlink); never edits your shell config
 	./install.sh
 
 clean:

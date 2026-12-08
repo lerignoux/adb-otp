@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Install otp-bridge, plus an `otp` name you can actually type, into the right shell config.
+# Install otp-bridge (+ an `otp` name) into one directory. That is the only thing this writes.
+#
+# It deliberately does NOT touch your shell config: no ~/.zshrc, no ~/.bashrc, no aliases,
+# no PATH edits. If the target directory is not already on your PATH, it says so and prints
+# the one line you would have to add yourself - your shell config stays yours.
 set -euo pipefail
 
 src=${1:-target/release/otp-bridge}
@@ -13,26 +17,17 @@ fi
 mkdir -p "$dest_dir"
 install -m 755 "$src" "$dest_dir/otp-bridge"
 ln -sf otp-bridge "$dest_dir/otp" # `otp` is what people type
-echo "installed $dest_dir/otp-bridge (and $dest_dir/otp -> otp-bridge)"
+echo "installed: $dest_dir/otp-bridge  (and $dest_dir/otp -> otp-bridge)"
 
-# Which shell config to touch: the shell the user actually logs into, not a guess.
-case "$(basename "${SHELL:-/bin/sh}")" in
-  zsh) rc="$HOME/.zshrc" ;;
-  bash) rc="$HOME/.bashrc" ;;
-  fish) rc="$HOME/.config/fish/config.fish" ;;
-  *) rc="$HOME/.profile" ;;
-esac
-
-marker="# otp-bridge: PATH"
-if [[ ":$PATH:" != *":$dest_dir:"* ]] && ! grep -qF "$marker" "$rc" 2>/dev/null; then
-  mkdir -p "$(dirname "$rc")"
-  if [[ $rc == *fish* ]]; then
-    printf '\n%s\nset -gx PATH %s $PATH\n' "$marker" "$dest_dir" >>"$rc"
-  else
-    printf '\n%s\nexport PATH="%s:$PATH"\n' "$marker" "$dest_dir" >>"$rc"
-  fi
-  echo "added $dest_dir to PATH in $rc"
+if [[ ":$PATH:" != *":$dest_dir:"* ]]; then
+  echo
+  echo "'$dest_dir' is not on your PATH, so 'otp' will not be found. Options, your choice:"
+  echo "  1. call it by path:            $dest_dir/otp arm"
+  echo "  2. for this shell only:        export PATH=\"$dest_dir:\$PATH\""
+  echo "  3. install where PATH already is:  sudo DEST=/usr/local/bin ./install.sh"
+  echo "  4. add the PATH line yourself, in whatever config you prefer:"
+  echo "       export PATH=\"$dest_dir:\$PATH\""
 fi
 
-echo "activate in this shell:  source $rc      (or just: $dest_dir/otp arm)"
+echo
 "$dest_dir/otp-bridge" doctor || true
