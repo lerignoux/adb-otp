@@ -189,3 +189,214 @@ fn an_unknown_notify_backend_is_a_usage_error() {
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("--notify wants"), "{out}");
 }
+
+/// The phone-link tests, driven by `tests/fake-adb.sh`: a link that is down, then up, so
+/// the waiting loop, the give-up deadline and the freshness window are all exercised without
+/// a real phone. Unix only, because the stand-in is a shell script.
+#[cfg(unix)]
+mod phone_link {
+    use super::*;
+    use std::path::PathBuf;
+
+    /// Call counters live under ./target, the only place this project writes.
+    fn state(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("tests")
+            .join("fake-adb");
+        std::fs::create_dir_all(&dir).expect("create the test state directory");
+        let path = dir.join(format!("{name}.count"));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}.sms", path.display()));
+        path
+    }
+
+    fn scripted(name: &str, down: &str, empty: &str, age_ms: &str) -> Command {
+        let mut c = Command::new(bin());
+        c.env("FAKE_ADB_STATE", state(name))
+            .env("FAKE_ADB_DOWN", down)
+            .env("FAKE_ADB_EMPTY", empty)
+            .env("FAKE_ADB_AGE_MS", age_ms);
+        c
+    }
+
+    fn run_scripted(
+        args: &[&str],
+        name: &str,
+        down: &str,
+        empty: &str,
+        age_ms: &str,
+    ) -> (String, i32) {
+        let out = scripted(name, down, empty, age_ms)
+            .args(args)
+            .output()
+            .expect("run otp-bridge");
+        let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.push_str(&String::from_utf8_lossy(&out.stderr));
+        (text, out.status.code().unwrap_or(-1))
+    }
+
+    fn collected(mut child: std::process::Child) -> String {
+        let _ = child.wait();
+        let mut out = String::new();
+        if let Some(mut pipe) = child.stdout.take() {
+            let _ = pipe.read_to_string(&mut out);
+        }
+        out
+    }
+
+    /// The arm of a session that starts with no phone at all: it must wait, find the phone
+    /// on its own, take its baseline from the empty inbox, and then copy the real code.
+    #[test]
+    fn arming_with_no_phone_waits_and_resumes_by_itself() {
+        let mut child = scripted("resumes", "1", "1", "0")
+            .args([
+                "arm",
+                "--adb",
+                "tests/fake-adb.sh",
+                "--dry-run",
+                "--no-notify",
+                "--interval",
+                "0",
+                "--max-wait",
+                "30",
+            ])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn otp-bridge");
+        std::thread::sleep(std::time::Duration::from_millis(4_000));
+        let _ = child.kill();
+        let out = collected(child);
+        assert!(out.contains("no usable phone yet"), "{out}");
+        assert!(out.contains("phone back: FAKE0001 device"), "{out}");
+        assert!(
+            out.contains("baseline: 0 message(s) already in the inbox are ignored"),
+            "{out}"
+        );
+        assert!(
+            out.contains("otp from Microsoft -- 418932 would copy (dry run)"),
+            "{out}"
+        );
+        let back = out.find("phone back").expect("the phone back line");
+        let copied = out.find("would copy").expect("the copy line");
+        assert!(
+            back < copied,
+            "the code was handled before the phone came back: {out}"
+        );
+    }
+
+    /// A bounded wait has to end, with the documented exit code, and copy nothing.
+    #[test]
+    fn waiting_for_a_phone_gives_up_at_max_wait() {
+        let (out, code) = run_scripted(
+            &[
+                "arm",
+                "--adb",
+                "tests/fake-adb.sh",
+                "--dry-run",
+                "--no-notify",
+                "--max-wait",
+                "1",
+            ],
+            "gives_up",
+            "50",
+            "1",
+            "0",
+        );
+        assert_eq!(code, 3, "{out}");
+        assert!(out.contains("no usable phone yet"), "{out}");
+        assert!(out.contains("giving up (--max-wait)"), "{out}");
+        assert!(!out.contains("would copy"), "{out}");
+    }
+
+    /// The safety net for a phone that comes back late: an old code is refused, loudly.
+    #[test]
+    fn a_day_old_code_from_the_phone_is_refused_and_explained() {
+        let (out, code) = run_scripted(
+            &[
+                "arm",
+                "--adb",
+                "tests/fake-adb.sh",
+                "--once",
+                "--dry-run",
+                "--no-notify",
+            ],
+            "stale",
+            "0",
+            "0",
+            "86400000",
+        );
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("not copied:"), "{out}");
+        assert!(out.contains("1 day old"), "{out}");
+        assert!(out.contains("--max-age"), "{out}");
+        assert!(!out.contains("would copy"), "{out}");
+    }
+
+    #[test]
+    fn the_freshness_window_can_be_switched_off() {
+        let (out, code) = run_scripted(
+            &[
+                "arm",
+                "--adb",
+                "tests/fake-adb.sh",
+                "--once",
+                "--dry-run",
+                "--no-notify",
+                "--max-age",
+                "0",
+            ],
+            "no_window",
+            "0",
+            "0",
+            "86400000",
+        );
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("would copy (dry run)"), "{out}");
+    }
+
+    /// --once is the testing mode: a single pass, so there is nothing to wait for.
+    #[test]
+    fn once_mode_still_fails_fast_when_the_phone_is_missing() {
+        let (out, code) = run_scripted(
+            &[
+                "arm",
+                "--adb",
+                "tests/fake-adb.sh",
+                "--once",
+                "--dry-run",
+                "--no-notify",
+            ],
+            "once_no_phone",
+            "2",
+            "0",
+            "0",
+        );
+        assert_eq!(code, 3, "{out}");
+        assert!(out.contains("cannot read messages"), "{out}");
+    }
+
+    #[test]
+    fn a_missing_fixture_file_is_a_setup_error() {
+        let (out, code) = run(&[
+            "arm",
+            "--fixture",
+            "tests/fixtures/definitely-not-here.txt",
+            "--once",
+            "--dry-run",
+        ]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("cannot read messages"), "{out}");
+    }
+
+    #[test]
+    fn silly_durations_are_usage_errors() {
+        let (out, code) = run(&["arm", "--max-age", "banana"]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("--max-age wants seconds"), "{out}");
+
+        let (out, code) = run(&["arm", "--max-wait", "999999"]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("--max-wait is at most a day"), "{out}");
+    }
+}
