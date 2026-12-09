@@ -6,7 +6,7 @@ Domain vocabulary for the sign-in code helper. Glossary only — no implementati
 |---|---|
 | **Sign-in code** | The short secret (here: six digits) delivered to the phone by SMS to prove possession during a sign-in. It is a credential, never a display value — except that the operator chose to see it, so it is printed to the console (see *Detail level*). |
 | **Sign-in surface** | The window or page that asks for the sign-in code. Always a human-owned, human-focused window; the tool never touches it. |
-| **Armed session** | The period that begins when the operator starts watching and ends when they stop it, or when the phone is lost. Only messages that arrived *during* an armed session belong to it. |
+| **Armed session** | The period that begins when the operator starts watching and ends when they stop it, or when their own patience runs out. It survives the phone going away (see *Phone loss*). Only messages that arrived *during* an armed session belong to it. |
 | **Baseline** | The inbox as it stands at the moment arming begins. A baseline message can never produce a copy, however code-shaped it is. |
 | **Message source** | The supply of newly arrived phone messages that the tool inspects. Swappable: real phone, or recorded samples. |
 | **Candidate** | A token inside a message that is shaped like a sign-in code but has not been accepted yet: a run of exactly six digits. Candidates are never copied; two *different* candidates in one message means no copy at all. |
@@ -16,7 +16,9 @@ Domain vocabulary for the sign-in code helper. Glossary only — no implementati
 | **Code life** | A sign-in code is kept only for the moment of the copy: nothing is stored to be re-copied later. |
 | **Detail level** | How much the tool says: one line per copy by default (sender, code, "code copied"); timestamps and skipped/ignored messages from `-v`; raw tool output and message bodies from `-vv`. Output is console-only — no files, no archive, and the history ends with the terminal. |
 | **Alert** | The signal that a copy has happened, so the operator can look up: a desktop notification reading `OTP received: <code>` (WSLg toast, Windows balloon, or a terminal bell). An alert never carries the message body, and no alert can replace the copy. |
-| **Phone loss** | The link to the phone is gone (unplugged, unauthorized, offline). Fatal: the armed session ends and says why, rather than quietly watching nothing. |
+| **Phone loss** | The link to the phone is gone (unplugged, unapproved, offline). A *state* of an armed session, not its end: the session says so, waits, and resumes by itself when the link returns — it does not repair the link, which stays a human action. |
+| **Link probe** | The question asked while waiting: is a usable phone on the link right now? Answered in words the operator can act on. It is asked, never "fixed". |
+| **Freshness window** | How old a message may be and still be copied at all. It is what makes a resumed session safe: a phone that comes back an hour late cannot put an hour-old code on the clipboard. Refusing to copy is always announced. |
 
 ## Deliberately *not* part of the domain
 
