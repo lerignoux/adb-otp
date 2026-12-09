@@ -5,7 +5,8 @@ clipboard while you are mid-login, so you paste it instead of typing digits off 
 
 ```
 $ ./bin/otp arm
-armed: watching adb.exe device RFCY0000000 since 2026-12-08 09:03:11 — 5 message(s) already in the inbox are ignored, Ctrl+C to stop
+armed: watching adb.exe device RFCY0000000 since 2026-12-08 09:03:11 — Ctrl+C to stop
+baseline: 5 message(s) already in the inbox are ignored
 otp from Microsoft -- 418932 code copied     ← ~2 s after the SMS lands; Ctrl+V in the browser
 ```
 
@@ -46,7 +47,7 @@ outside this folder except the Rust toolchain you install yourself.
 | same message seen again | copied once |
 | two different 6-digit runs in one message | nothing copied, `-v` says why |
 | no 6-digit run (card alerts, links, 4- or 7-digit runs) | ignored |
-| phone unplugged or unauthorised | `phone lost: …`, exits 3 |
+| phone unplugged, asleep or unapproved | says so, waits, and resumes by itself when it returns | | phone back after a long gap | only copies what is still fresh (see `--max-age`) | | a code older than `--max-age` | **not** copied, and the refusal is printed |
 
 Log line: `otp from <sender> -- <code> code copied`. Add `-v` for timestamps and the
 ignored messages, `-vv` for raw `adb` output. Dry runs say `would copy (dry run)`.
@@ -63,7 +64,7 @@ so use `--notify bell` to keep the code in the terminal, or `--notify none`.
 
 | Option | Meaning |
 |---|---|
-| `--interval <sec>` | poll period, default `2` |
+| `--interval <sec>` | poll period, default `2` (never below 0.2 s, never above 15 min) | | `--max-wait <sec>` | how long to wait for a phone that is not there; default `0` = keep waiting | | `--max-age <sec>` | never copy a message older than this; default `600`, `0` = no limit |
 | `--limit <n>` | newest messages read per poll, default `5` |
 | `--adb <path>` / `OTP_ADB` | which adb; default `adb.exe` then `adb` |
 | `--serial <serial>` | which device, if several are attached |
@@ -74,8 +75,8 @@ so use `--notify bell` to keep the code in the terminal, or `--notify none`.
 | `--dry-run` | log what would be copied, change nothing |
 | `-v`, `-vv` | detail levels |
 
-Exit codes: `0` stopped cleanly · `2` usage/setup · `3` phone or source lost · `4` clipboard
-write failed.
+Exit codes: `0` stopped cleanly · `2` usage/setup · `3` the `--max-wait` patience ran out (or no phone on a
+one-shot `--once`/`doctor`/`status` pass) · `4` clipboard write failed.
 
 ## Troubleshooting
 
@@ -96,6 +97,6 @@ Fixtures are `id:` / `date:` / `address:` / `body:` blocks separated by `---`; a
 
 ## Design reading
 
-`GLOSSARY.md` (armed session, baseline, candidate, bail, copy) and four ADRs in `docs/adr/`:
-why the Windows adb, why no dependencies, why it stops at the clipboard, why there is no
-install step.
+`GLOSSARY.md` (armed session, baseline, phone loss, freshness window, candidate, bail, copy)
+and five ADRs in `docs/adr/`: why the Windows adb, why no dependencies, why it stops at the
+clipboard, why there is no install step, and why a lost phone is a state rather than an exit.
