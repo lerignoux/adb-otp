@@ -33,8 +33,11 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profil
 source "$HOME/.cargo/env"
 ```
 
-Other `make` targets: `fmt` (rustfmt), `lint` (clippy, `-D warnings`), `check` (both plus
-tests), `demo`, `status`, `arm`, `clean`. `fmt`/`lint` need `rustup component add rustfmt clippy`. Everything it writes is `./target` and
+Other `make` targets: `fmt` (rustfmt, rewrites), `fmt-check` (rustfmt, only reports), `lint`
+(clippy, `-D warnings`), `check` (= `fmt-check` + `lint` + `test`, i.e. what CI runs), `windows`
+(compile-check the MSVC target), `demo`, `status`, `arm`, `clean`. `fmt`/`lint` need
+`rustup component add rustfmt clippy`, `windows` needs `rustup target add x86_64-pc-windows-msvc`.
+Everything the build writes is `./target` and
 `./bin`, both git-ignored: no install step, no `PATH` or shell-config edits, nothing
 outside this folder except the Rust toolchain you install yourself.
 

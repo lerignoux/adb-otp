@@ -25,7 +25,14 @@ fmt: ## format with rustfmt (needs: rustup component add rustfmt)
 lint: ## clippy with warnings as errors (needs: rustup component add clippy)
 	cargo clippy --all-targets -- -D warnings
 
-check: fmt lint test ## the whole gate before committing
+fmt-check: ## rustfmt in check mode: reports, never rewrites (this is what CI runs)
+	cargo fmt --check
+
+windows: ## compile-check the Windows target (ADR 0005; needs: rustup target add x86_64-pc-windows-msvc)
+	cargo check --all-targets --target x86_64-pc-windows-msvc
+
+# The same five steps the GitLab pipeline runs, in the same order (see .gitlab-ci.yml).
+check: fmt-check lint test ## the whole gate before committing
 
 demo: build ## print the log lines against the sample fixtures, changing nothing
 	./bin/$(BIN) arm --fixture tests/fixtures/microsoft.txt --once --dry-run -v
