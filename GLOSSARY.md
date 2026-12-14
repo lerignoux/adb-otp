@@ -27,4 +27,5 @@ Domain vocabulary for the sign-in code helper. Glossary only — no implementati
 - **Number matching / Authenticator push** — a different sign-in conversation than "type the code"; out of scope.
 - **Non-sign-in codes** (banking, game stores, etc.) — never copied outside an armed session, and ambiguous ones are never copied at all.
 - **Choosing how many messages to read** — the poll window is not a setting. No value the operator can type makes a missed code arrive, and a window of one breaks the common two-message sign-in.
+- **A time cursor ("messages since the last poll")** — reading stays "the newest `POLL_WINDOW` rows, then claim by id". A `--where date>…` cursor was considered and rejected: it would compare the PC's clock to the phone's (WSL drifts), it has no anchor to start from when the inbox is empty, and the case it is meant to cover — a code that landed while the phone was unplugged — is already decided by the freshness window.
 - **Re-copying an old code** — the tool holds no history, so a rejected code means waiting for a fresh message.
