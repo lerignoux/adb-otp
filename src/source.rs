@@ -29,9 +29,16 @@ pub trait MessageSource {
     fn poll(&self, log: &Log) -> Result<Vec<Sms>, SourceError>;
 }
 
+/// How many newest messages one poll reads. Deliberately not one, and deliberately not a
+/// flag: a sign-in commonly arrives as a *pair* — the code, then a newer "New sign-in"
+/// notice from the same sender — so a poll that read only the newest row would read the
+/// notice and never the code. Five covers that pair plus a couple of unrelated messages
+/// landing in the same gap. It is not a safety knob either: the baseline, the per-id claim
+/// and the freshness window decide what reaches the clipboard, not this number.
+pub const POLL_WINDOW: usize = 5;
+
 pub struct AdbSource {
     pub adb: Adb,
-    pub limit: usize,
 }
 
 impl MessageSource for AdbSource {
@@ -43,7 +50,7 @@ impl MessageSource for AdbSource {
     }
 
     fn poll(&self, log: &Log) -> Result<Vec<Sms>, SourceError> {
-        match self.adb.query_sms(self.limit, log) {
+        match self.adb.query_sms(POLL_WINDOW, log) {
             Ok(rows) => Ok(rows),
             Err(adb::AdbError::Lost(m)) => Err(SourceError::Fatal(m)),
             Err(adb::AdbError::Transient(m)) => Err(SourceError::Retryable(m)),

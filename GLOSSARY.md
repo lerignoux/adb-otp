@@ -9,6 +9,7 @@ Domain vocabulary for the sign-in code helper. Glossary only — no implementati
 | **Armed session** | The period that begins when the operator starts watching and ends when they stop it, or when their own patience runs out. It survives the phone going away (see *Phone loss*). Only messages that arrived *during* an armed session belong to it. |
 | **Baseline** | The inbox as it stands at the moment arming begins. A baseline message can never produce a copy, however code-shaped it is. |
 | **Message source** | The supply of newly arrived phone messages that the tool inspects. Swappable: real phone, or recorded samples. |
+| **Poll window** | How many of the newest messages one read looks at: a fixed five, not a setting. It is wider than one because a sign-in often arrives as a pair — the code, then a newer notice from the same sender — and a read of one would see only the notice. Widening it never means more copies: the baseline, claiming and the freshness window decide what reaches the clipboard. |
 | **Candidate** | A token inside a message that is shaped like a sign-in code but has not been accepted yet: a run of exactly six digits. Candidates are never copied; two *different* candidates in one message means no copy at all. |
 | **Bail** | Refusing to act when no single unambiguous candidate exists. Silence + explanation beats a guess. |
 | **Copy** | The tool's only external effect: placing one accepted sign-in code on the shared clipboard for a human to paste. One message = one copy, ever. |
@@ -25,4 +26,5 @@ Domain vocabulary for the sign-in code helper. Glossary only — no implementati
 - **Auto-submit / validation** — the tool never clicks, types, or confirms a sign-in. A human pastes and validates. (Revisit only if a sign-in surface is proven stable enough to trust; see `docs/adr/0003-stops-at-the-clipboard.md`.)
 - **Number matching / Authenticator push** — a different sign-in conversation than "type the code"; out of scope.
 - **Non-sign-in codes** (banking, game stores, etc.) — never copied outside an armed session, and ambiguous ones are never copied at all.
+- **Choosing how many messages to read** — the poll window is not a setting. No value the operator can type makes a missed code arrive, and a window of one breaks the common two-message sign-in.
 - **Re-copying an old code** — the tool holds no history, so a rejected code means waiting for a fresh message.

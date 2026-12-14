@@ -30,7 +30,6 @@ USAGE
 
 ARM OPTIONS
   --interval <sec>     poll every <sec> seconds (default 2)
-  --limit <n>          how many newest messages to read per poll (default 5)
   --adb <path>         adb binary to use (default: OTP_ADB, else adb.exe, else adb)
   --serial <serial>    which device to talk to, if more than one is attached
   --clipboard <how>    auto (default) | clip | powershell | none
@@ -69,7 +68,6 @@ struct Options {
     adb: Option<String>,
     serial: Option<String>,
     interval: u64,
-    limit: usize,
     clipboard: String,
     notify: String,
     fixture: Option<String>,
@@ -86,7 +84,6 @@ impl Default for Options {
             adb: None,
             serial: None,
             interval: 2,
-            limit: 5,
             clipboard: "auto".to_string(),
             notify: "auto".to_string(),
             fixture: None,
@@ -137,11 +134,6 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
                     .parse::<u64>()
                     .map_err(|_| fail(format!("--interval wants seconds, got {v}")))?;
             }
-            "--limit" => {
-                o.limit = value_of("--limit")?
-                    .parse::<usize>()
-                    .map_err(|_| fail("--limit wants a number"))?
-            }
             "--adb" => o.adb = Some(value_of("--adb")?),
             "--serial" => o.serial = Some(value_of("--serial")?),
             "--clipboard" => o.clipboard = value_of("--clipboard")?,
@@ -175,9 +167,6 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
             "--notify wants auto, notify-send, powershell, bell or none",
         ));
     }
-    if o.limit == 0 || o.limit > 200 {
-        return Err(fail("--limit is between 1 and 200"));
-    }
     if let Some(v) = o.max_age {
         if v > 86_400 {
             return Err(fail("--max-age is at most a day: 86400 seconds"));
@@ -195,13 +184,7 @@ fn make_source(o: &Options, log: &Log) -> Result<(Box<dyn MessageSource>, Option
         return Ok((Box::new(FixtureSource { path: f.clone() }), None));
     }
     let adb = adb::resolve(o.adb.as_deref(), log)?.with_serial(o.serial.as_deref());
-    Ok((
-        Box::new(AdbSource {
-            adb: adb.clone(),
-            limit: o.limit,
-        }),
-        Some(adb),
-    ))
+    Ok((Box::new(AdbSource { adb: adb.clone() }), Some(adb)))
 }
 
 fn cmd_arm(o: &Options, log: &Log) -> i32 {
@@ -368,12 +351,8 @@ fn cmd_doctor(o: &Options, log: &Log) -> i32 {
     let src: Option<Box<dyn MessageSource>> = if let Some(ref f) = o.fixture {
         Some(Box::new(FixtureSource { path: f.clone() }))
     } else {
-        adb.as_ref().map(|a| {
-            Box::new(AdbSource {
-                adb: a.clone(),
-                limit: o.limit,
-            }) as Box<dyn MessageSource>
-        })
+        adb.as_ref()
+            .map(|a| Box::new(AdbSource { adb: a.clone() }) as Box<dyn MessageSource>)
     };
     match src {
         None => log.plain("  no messages to inspect: no source"),

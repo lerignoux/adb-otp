@@ -245,6 +245,49 @@ mod phone_link {
         out
     }
 
+    /// A sign-in that arrives as a pair: the code, then a newer notice from the same
+    /// sender. The code is then not the newest row in the inbox, so a poll that read only
+    /// the newest message would read the notice, ignore it, and never see the code at all -
+    /// on this poll or any later one. This is what pins `source::POLL_WINDOW` above one.
+    #[test]
+    fn a_code_that_is_not_the_newest_message_still_gets_copied() {
+        let mut c = scripted("pair", "0", "1", "0");
+        c.env("FAKE_ADB_PAIR", "1");
+        let mut child = c
+            .args([
+                "arm",
+                "--adb",
+                "tests/fake-adb.sh",
+                "--dry-run",
+                "--no-notify",
+                "--interval",
+                "0",
+                "--max-wait",
+                "30",
+                "-v",
+            ])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn otp-bridge");
+        std::thread::sleep(std::time::Duration::from_millis(1_500));
+        let _ = child.kill();
+        let out = collected(child);
+        assert!(
+            out.contains("418932 — would copy (dry run)"),
+            "the code was missed because a newer notice sat on top of it: {out}"
+        );
+        assert!(
+            out.contains("no 6-digit code from Microsoft"),
+            "the newer notice should be read and ignored, not skipped: {out}"
+        );
+        // Both rows are re-read on every poll; each must still be handled exactly once.
+        assert_eq!(
+            out.matches("would copy").count(),
+            1,
+            "a re-read message was copied twice: {out}"
+        );
+    }
+
     /// The arm of a session that starts with no phone at all: it must wait, find the phone
     /// on its own, take its baseline from the empty inbox, and then copy the real code.
     #[test]
