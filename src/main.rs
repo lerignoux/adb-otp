@@ -36,6 +36,9 @@ ARM OPTIONS
   --clipboard <how>    auto (default) | clip | powershell | none
   --notify <how>       auto (default) | notify-send | powershell | bell | none
   --no-notify          same as --notify none
+  --max-wait <sec>     stop if no phone is reachable within <sec>s (default 0: keep waiting)
+  --max-age <sec>      never copy a message older than <sec>s (default 600 for a phone, off
+                       for --fixture, whose samples are historical by nature; 0 = no limit)
   --fixture <file>     read messages from a fixture file instead of a phone (testing)
   --once               single pass over the inbox, treating what is there as new (testing)
   --dry-run            log what would be copied, touch nothing
@@ -52,7 +55,10 @@ BEHAVIOUR
     nothing is copied (bail), the newest message wins when several arrive at once.
   * Logs go to stdout only: the code is printed, message bodies are not, nothing is written
     to disk, and the history ends when the terminal does.
-  * Ctrl+C (or SIGTERM) stops it. Losing the phone is fatal, and says so.
+  * Ctrl+C (or SIGTERM) stops it. Losing the phone does not: it says so, waits, probes the link
+    with a rising backoff, and resumes by itself when the phone comes back (ADR 0006).
+  * A message older than --max-age is never copied, so a phone that returns an hour late cannot
+    drop an hour-old code on the clipboard. Every such skip is announced.
   * A desktop notification fires with each code: \"OTP received: <code>\". auto prefers
     notify-send (WSLg toast), then PowerShell's balloon tip, then the terminal bell;
     --notify bell keeps the code inside the terminal, --notify none turns it off.
@@ -69,6 +75,8 @@ struct Options {
     fixture: Option<String>,
     once: bool,
     dry_run: bool,
+    max_wait: u64,
+    max_age: Option<u64>,
 }
 
 impl Default for Options {
@@ -84,12 +92,21 @@ impl Default for Options {
             fixture: None,
             once: false,
             dry_run: false,
+            max_wait: 0,
+            max_age: None,
         }
     }
 }
 
 fn fail<S: Into<String>>(msg: S) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidInput, msg.into())
+}
+
+/// A duration in seconds, tolerating the `30s` spelling an operator may type.
+fn seconds(v: &str, flag: &str) -> Result<u64, std::io::Error> {
+    v.trim_end_matches(['s', 'S'])
+        .parse::<u64>()
+        .map_err(|_| fail(format!("{flag} wants seconds, got {v}")))
 }
 
 fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
@@ -131,6 +148,11 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
             "--notify" => o.notify = value_of("--notify")?,
             "--no-notify" => o.notify = "none".to_string(),
             "--fixture" => o.fixture = Some(value_of("--fixture")?),
+            "--max-wait" => o.max_wait = seconds(&value_of("--max-wait")?, "--max-wait")?,
+            "--max-age" => {
+                let v = seconds(&value_of("--max-age")?, "--max-age")?;
+                o.max_age = Some(v);
+            }
             "--once" => o.once = true,
             "--dry-run" => o.dry_run = true,
             other => return Err(fail(format!("unknown argument: {other}"))),
@@ -156,6 +178,14 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
     if o.limit == 0 || o.limit > 200 {
         return Err(fail("--limit is between 1 and 200"));
     }
+    if let Some(v) = o.max_age {
+        if v > 86_400 {
+            return Err(fail("--max-age is at most a day: 86400 seconds"));
+        }
+    }
+    if o.max_wait > 86_400 {
+        return Err(fail("--max-wait is at most a day: 86400 seconds"));
+    }
     Ok((cmd, o))
 }
 
@@ -175,7 +205,7 @@ fn make_source(o: &Options, log: &Log) -> Result<(Box<dyn MessageSource>, Option
 }
 
 fn cmd_arm(o: &Options, log: &Log) -> i32 {
-    let (src, _) = match make_source(o, log) {
+    let (src, adb) = match make_source(o, log) {
         Ok(v) => v,
         Err(e) => {
             log.error(&e);
@@ -190,6 +220,13 @@ fn cmd_arm(o: &Options, log: &Log) -> i32 {
             dry_run: o.dry_run,
             clipboard: &o.clipboard,
             notify: &o.notify,
+            adb: adb.as_ref(),
+            max_wait_s: o.max_wait,
+            // A fixture is a recorded sample: its dates are historical on purpose, so a
+            // freshness window would reject every line of it.
+            max_age_s: o
+                .max_age
+                .unwrap_or(if o.fixture.is_some() { 0 } else { 600 }),
         },
         log,
     )
