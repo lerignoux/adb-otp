@@ -20,7 +20,7 @@ use crate::source::{AdbSource, FixtureSource, MessageSource};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const HELP: &str = "\
-otp-bridge — SMS sign-in code to clipboard (WSL + adb on Windows)
+otp-bridge — SMS sign-in code to clipboard (WSL adb + desktop clipboard)
 
 USAGE
   otp-bridge arm [options]        watch for new SMS and copy each sign-in code to the clipboard
@@ -32,7 +32,7 @@ ARM OPTIONS
   --interval <sec>     poll every <sec> seconds (default 2)
   --adb <path>         adb binary to use (default: OTP_ADB, else adb.exe, else adb)
   --serial <serial>    which device to talk to, if more than one is attached
-  --clipboard <how>    auto (default) | clip | powershell | none
+  --clipboard <how>    auto (default) | clip | powershell | xclip | xsel | wl-copy | none
   --notify <how>       auto (default) | notify-send | powershell | bell | none
   --no-notify          same as --notify none
   --max-wait <sec>     stop if no phone is reachable within <sec>s (default 0: keep waiting)
@@ -155,9 +155,11 @@ fn parse(argv: &[String]) -> Result<(String, Options), std::io::Error> {
     }
     if !matches!(
         o.clipboard.as_str(),
-        "auto" | "clip" | "powershell" | "none"
+        "auto" | "clip" | "powershell" | "xclip" | "xsel" | "wl-copy" | "none"
     ) {
-        return Err(fail("--clipboard wants auto, clip, powershell or none"));
+        return Err(fail(
+            "--clipboard wants auto, clip, powershell, xclip, xsel, wl-copy or none",
+        ));
     }
     if !matches!(
         o.notify.as_str(),

@@ -1,6 +1,10 @@
 # Drive the phone through the Windows adb, from WSL, via interop
 
-The tool must both see the phone and reach the Windows clipboard, and only WSL interop can do both at once. So it runs inside the WSL distro and shells out to the `adb.exe` that Windows already owns (`OTP_ADB`/`adb.exe`/`adb`, in that order), instead of giving Linux its own ADB stack.
+The phone must be seen through Windows adb, and WSL interop provides that connection. The
+clipboard is a separate local effect: WSL can use `clip.exe` or PowerShell, while native
+Linux can use `xclip`/`xsel` on X11 or `wl-copy` on Wayland. So the tool shells out to the
+`adb.exe` that Windows already owns (`OTP_ADB`/`adb.exe`/`adb`, in that order), instead of
+giving Linux its own ADB stack.
 
 ## Considered options
 
@@ -12,4 +16,4 @@ The tool must both see the phone and reach the Windows clipboard, and only WSL i
 
 ## Consequences
 
-The tool only works in a WSL distro with interop enabled, and depends on Windows having platform-tools installed. Reading the inbox still depends on the device letting `adb shell content query` see `content://sms`; `otp-bridge doctor` is the 5-second check for that.
+Phone access only works in a WSL distro with interop enabled, and depends on Windows having platform-tools installed. The clipboard can instead use a native Linux desktop session. Reading the inbox still depends on the device letting `adb shell content query` see `content://sms`; `otp-bridge doctor` is the 5-second check for that.

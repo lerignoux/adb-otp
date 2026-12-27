@@ -130,7 +130,7 @@ fn the_inbox_at_arm_time_is_a_baseline_and_is_never_copied() {
 
 #[test]
 fn bad_flags_are_usage_errors_before_anything_is_read() {
-    let (out, code) = run(&["arm", "--clipboard", "xclip"]);
+    let (out, code) = run(&["arm", "--clipboard", "invalid"]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("--clipboard wants"), "{out}");
 
@@ -188,6 +188,106 @@ fn an_unknown_notify_backend_is_a_usage_error() {
     let (out, code) = run(&["arm", "--notify", "carrier-pigeon"]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("--notify wants"), "{out}");
+}
+
+#[cfg(unix)]
+mod linux_clipboard {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    fn run_with_writer(name: &str, pref: Option<&str>) -> (String, i32, String, String) {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("tests")
+            .join("linux-clipboard")
+            .join(name)
+            .join(if pref.is_some() { "explicit" } else { "auto" });
+        std::fs::create_dir_all(&dir).expect("create the fake clipboard directory");
+        let capture = dir.join("capture");
+        let args = dir.join("args");
+        let _ = std::fs::remove_file(&capture);
+        let _ = std::fs::remove_file(&args);
+        let writer = dir.join(name);
+        std::fs::write(
+            &writer,
+            "#!/bin/sh\nif [ \"$#\" -gt 0 ]; then printf '%s\\n' \"$@\" > \"$FAKE_CLIPBOARD_ARGS\"; fi\n/bin/cat > \"$FAKE_CLIPBOARD_CAPTURE\"\n",
+        )
+        .expect("write the fake clipboard writer");
+        let mut permissions = std::fs::metadata(&writer)
+            .expect("inspect the fake clipboard writer")
+            .permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&writer, permissions).expect("make the fake writer executable");
+
+        let mut command = Command::new(bin());
+        command.args([
+            "arm",
+            "--fixture",
+            "tests/fixtures/microsoft.txt",
+            "--once",
+            "--notify",
+            "none",
+            "-v",
+        ]);
+        if let Some(pref) = pref {
+            command.args(["--clipboard", pref]);
+        }
+        command
+            .env("PATH", &dir)
+            .env("FAKE_CLIPBOARD_CAPTURE", &capture)
+            .env("FAKE_CLIPBOARD_ARGS", &args)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY");
+        if name == "wl-copy" {
+            command.env("WAYLAND_DISPLAY", "wayland-0");
+        } else {
+            command.env("DISPLAY", ":0");
+        }
+        let out = command.output().expect("run otp-bridge");
+        let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.push_str(&String::from_utf8_lossy(&out.stderr));
+        let captured = std::fs::read_to_string(capture).unwrap_or_default();
+        let called_with = std::fs::read_to_string(args).unwrap_or_default();
+        (
+            text,
+            out.status.code().unwrap_or(-1),
+            captured,
+            called_with,
+        )
+    }
+
+    #[test]
+    fn auto_copies_through_xclip_on_x11() {
+        let (out, code, captured, args) = run_with_writer("xclip", None);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("clipboard: xclip"), "{out}");
+        assert_eq!(captured, "418932", "the writer did not receive the code");
+        assert_eq!(args, "-selection\nclipboard\n");
+    }
+
+    #[test]
+    fn auto_copies_through_the_available_x11_or_wayland_writer() {
+        for (name, expected_args) in [
+            ("xsel", "--clipboard\n--input\n"),
+            ("wl-copy", ""),
+        ] {
+            let (out, code, captured, args) = run_with_writer(name, None);
+            assert_eq!(code, 0, "{name}: {out}");
+            assert!(out.contains(&format!("clipboard: {name}")), "{out}");
+            assert_eq!(captured, "418932", "{name} did not receive the code");
+            assert_eq!(args, expected_args, "{name} received the wrong arguments");
+        }
+    }
+
+    #[test]
+    fn linux_writers_can_be_selected_explicitly() {
+        for name in ["xclip", "xsel", "wl-copy"] {
+            let (out, code, captured, _) = run_with_writer(name, Some(name));
+            assert_eq!(code, 0, "{name}: {out}");
+            assert_eq!(captured, "418932", "{name} did not receive the code");
+        }
+    }
 }
 
 /// The phone-link tests, driven by `tests/fake-adb.sh`: a link that is down, then up, so

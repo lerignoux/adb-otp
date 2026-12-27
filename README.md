@@ -1,7 +1,7 @@
 # ADB OTP
 
-Copies the six-digit sign-in code from an SMS on your Android phone to the Windows
-clipboard while you are mid-login, so you paste it instead of typing digits off a phone.
+Copies the six-digit sign-in code from an SMS on your Android phone to the desktop
+clipboard (Windows, X11 or Wayland) while you are mid-login, so you paste it instead of typing digits off a phone.
 
 ```
 $ ./bin/otp arm
@@ -18,20 +18,24 @@ stdout only, and the history ends with the terminal.
 
 | | |
 |---|---|
-| Where | a WSL2 distro (interop must be on — the tool calls `adb.exe` and `clip.exe`) |
-| Windows | `adb` (platform-tools) already working, phone approved for USB debugging |
+| Where | native Linux, or WSL2 for phone access through Windows `adb.exe` |
+| Clipboard | Windows: `clip.exe`/`powershell.exe`; X11: `xclip` or `xsel`; Wayland: `wl-copy` |
+| Windows adb | `adb` (platform-tools) already working, phone approved for USB debugging |
 | Phone | stock Android SMS app; verified on Galaxy S24 (SM-S9210), Android 17 |
 | Build | `rustup` stable (distro cargo packages are too old). Zero crates, builds offline |
 
 ## Build and run
 
-In the project folder, in WSL:
+In the project folder (native Linux or WSL):
 
 ```bash
 # toolchain, once
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
 source "$HOME/.cargo/env"
 ```
+
+Phone access still uses Windows adb through WSL. Clipboard writes use the active desktop:
+`clip.exe` or PowerShell in WSL, `xclip`/`xsel` on X11, and `wl-copy` on Wayland.
 
 Other `make` targets: `fmt` (rustfmt, rewrites), `fmt-check` (rustfmt, only reports), `lint`
 (clippy, `-D warnings`), `check` (= `fmt-check` + `lint` + `test`, i.e. what CI runs), `windows`
@@ -71,7 +75,7 @@ so use `--notify bell` to keep the code in the terminal, or `--notify none`.
 | `--interval <sec>` | poll period, default `2` (never below 0.2 s, never above 15 min) | | `--max-wait <sec>` | how long to wait for a phone that is not there; default `0` = keep waiting | | `--max-age <sec>` | never copy a message older than this; default `600`, `0` = no limit |
 | `--adb <path>` / `OTP_ADB` | which adb; default `adb.exe` then `adb` |
 | `--serial <serial>` | which device, if several are attached |
-| `--clipboard <how>` | `auto` \| `clip` \| `powershell` \| `none` |
+| `--clipboard <how>` | `auto` \| `clip` \| `powershell` \| `xclip` \| `xsel` \| `wl-copy` \| `none` |
 | `--notify <how>` | `auto` \| `notify-send` \| `powershell` \| `bell` \| `none` (`--no-notify`) |
 | `--fixture <file>` | read messages from a file instead of a phone |
 | `--once` | one pass, treating the inbox as new (testing) |
@@ -86,7 +90,8 @@ one-shot `--once`/`doctor`/`status` pass) · `4` clipboard write failed.
 - **`FAIL adb`** — interop off, or platform-tools not on the Windows `PATH`. Check `adb.exe version`; else `--adb /mnt/c/.../adb.exe` or `export OTP_ADB=...`.
 - **`FAIL sms: permission denied`** — the device is refusing `adb` access to the SMS provider. Revoke/re-grant the USB-debugging prompt, then re-run `doctor`; see `docs/adr/0001`.
 - **`WARN notify: … could not show one`** — no desktop bus for `notify-send`; `--notify powershell` or `--notify bell`.
-- **`FAIL clipboard`** — no `clip.exe` reachable; `--clipboard powershell`.
+- **`FAIL clipboard`** — no writer for the active desktop. On X11 use `xclip` or `xsel`; on
+  Wayland use `wl-copy`. In WSL, `clip.exe` and PowerShell remain available as fallbacks.
 - **`no source location specified for source.<name>`** — cargo older than 1.68 cannot read the `sparse` key in `~/.cargo/config.toml`. Install rustup (or move that file aside: this crate has no dependencies, `cargo test --offline` passes).
 
 ## Testing without a phone

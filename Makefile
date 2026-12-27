@@ -1,6 +1,6 @@
 # Everything this project writes stays inside this folder: ./target (cargo) and ./bin (the
-# runnable binary). Both are git-ignored. Build and run here, in your WSL distro, so the
-# adb.exe / clip.exe interop calls work.
+# runnable binary). Both are git-ignored. Phone access needs WSL for adb.exe interop;
+# the clipboard also works natively on X11 and Wayland.
 BIN := otp-bridge
 export RUSTFLAGS := -C target-feature=+crt-static
 
