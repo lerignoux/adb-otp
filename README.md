@@ -32,6 +32,8 @@ In the project folder (native Linux or WSL):
 # toolchain, once
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
 source "$HOME/.cargo/env"
+make build
+./bin/otp arm
 ```
 
 Phone access still uses Windows adb through WSL. Clipboard writes use the active desktop:
